@@ -36,11 +36,14 @@ class CloudSyncSerializer {
         general["language"] := String(AppState.CurrentLanguage)
         config["General"] := general
 
-        mouseControl := Map()
-        mouseControl["speedPercent"] := String(
+        ; Not named mouseControl: AutoHotkey identifiers are case-insensitive, so
+        ; a local of that name would shadow the MouseControl class below and make
+        ; every export throw "This value of type Map has no method named ...".
+        mouseSection := Map()
+        mouseSection["speedPercent"] := String(
             MouseControl.NormalizeSpeedPercent(AppState.MouseControlSpeedPercent)
         )
-        config["MouseControl"] := mouseControl
+        config["MouseControl"] := mouseSection
 
         imageMagick := Map()
         imageMagick["Path"] := String(AppState.ImageMagickExe)

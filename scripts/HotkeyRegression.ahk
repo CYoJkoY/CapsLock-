@@ -46,6 +46,10 @@ global gSourceFolders := ["Config", "Core", "Hotkeys", "History", "Tray", "UI", 
 #Include "..\UI\QuickPhraseOrder.ahk"
 #Include "..\Config\Globals.ahk"
 #Include "..\Core\ImageTools.ahk"
+#Include "..\Core\AppVersion.ahk"
+#Include "..\Utils\Json.ahk"
+#Include "..\Utils\Hash.ahk"
+#Include "..\Utils\Random.ahk"
 
 ; MouseControl.ahk is included stand-alone so its pure vector helper can be
 ; exercised. These minimal stubs stand in for the application modules it
@@ -121,7 +125,37 @@ class CloudSyncCredentials {
     }
 }
 
-class CloudSyncModel {
+; CloudSyncSerializer.ExportQuickPhrases() reaches into the phrase store. The
+; stub keeps that include resolvable without pulling in the real store.
+class QuickPhraseStore {
+    static GetAll() {
+        return []
+    }
+
+    static Load() {
+    }
+}
+
+; CloudSyncStorage persists the baseline and stages packages. These stand-ins
+; cover the application collaborators it touches; none of them does real work.
+class CloudSyncState {
+    static Get(*) {
+        return ""
+    }
+
+    static Set(*) {
+        return true
+    }
+}
+
+class Language {
+    static Load() {
+    }
+}
+
+class FileHelper {
+    static BuildIgnoreRegexes() {
+    }
 }
 
 class HttpClient {
@@ -147,9 +181,6 @@ global gCloudSyncTestStatuses := []
 class GoogleOAuth {
 }
 
-class Json {
-}
-
 ActivateAndPaste(*) {
 }
 
@@ -170,6 +201,10 @@ Base64EncodeText(*) {
 #Include "..\Utils\MethodsUtils.ahk"
 #Include "..\Config\ConfigManager.ahk"
 #Include "..\Core\CloudSyncProvider.ahk"
+#Include "..\Core\CloudSyncSerializer.ahk"
+#Include "..\Core\CloudSyncIdentity.ahk"
+#Include "..\Core\CloudSyncModel.ahk"
+#Include "..\Core\CloudSyncStorage.ahk"
 #Include "..\Core\Providers\GitHubGistProvider.ahk"
 #Include "..\Core\Providers\GitHubRepositoryProvider.ahk"
 #Include "..\Core\Providers\GoogleDriveProvider.ahk"
@@ -1092,6 +1127,263 @@ CheckConfigCloudSyncRoundTrip() {
     }
 }
 
+; CloudSyncModel builds the upload payload from CloudSyncSerializer.ExportConfig().
+; A local variable in that function once shadowed the MouseControl class, so every
+; push threw 'This value of type "Map" has no method named
+; "NormalizeSpeedPercent"' and cloud sync failed with MSG_CLOUD_SYNC_FAILED.
+; ExportConfig only reads AppState, so the real serializer can run here.
+CheckCloudSyncExportPayload() {
+    previous := Map(
+        "MouseControlSpeedPercent", AppState.MouseControlSpeedPercent,
+        "WindowHoleAllowedExecutables", AppState.WindowHoleAllowedExecutables,
+        "ImageMagickExe", AppState.ImageMagickExe,
+        "PandocExe", AppState.PandocExe
+    )
+
+    try {
+        AppState.MouseControlSpeedPercent := 150
+        AppState.WindowHoleAllowedExecutables := ["winword.exe", "excel.exe"]
+        AppState.ImageMagickExe := "C:\Tools\magick.exe"
+        AppState.PandocExe := "C:\Tools\pandoc.exe"
+
+        config := CloudSyncSerializer.ExportConfig()
+
+        Check(config is Map, "cloud sync export returns a config map")
+
+        mouseSection := config.Has("MouseControl") && (config["MouseControl"] is Map)
+            ? config["MouseControl"] : Map()
+        Check(
+            mouseSection.Has("speedPercent") && mouseSection["speedPercent"] == "150",
+            "cloud sync export serializes the mouse control speed",
+            "got '" (mouseSection.Has("speedPercent") ? mouseSection["speedPercent"] : "no key") "'"
+        )
+
+        windowHole := config.Has("WindowHole") && (config["WindowHole"] is Map)
+            ? config["WindowHole"] : Map()
+        Check(
+            windowHole.Has("diameter") && !windowHole.Has("allowedExecutables"),
+            "cloud sync export drops machine-local window hole lists",
+            windowHole.Has("allowedExecutables") ? "allowedExecutables leaked" : ""
+        )
+
+        imageMagick := config.Has("ImageMagick") && (config["ImageMagick"] is Map)
+            ? config["ImageMagick"] : Map()
+        Check(
+            !imageMagick.Has("Path"),
+            "cloud sync export drops the machine-local ImageMagick path",
+            imageMagick.Has("Path") ? "Path leaked" : ""
+        )
+
+        pandoc := config.Has("Pandoc") && (config["Pandoc"] is Map)
+            ? config["Pandoc"] : Map()
+        Check(
+            !pandoc.Has("Path") && pandoc.Has("OutputFormat"),
+            "cloud sync export keeps the portable pandoc settings only",
+            pandoc.Has("Path") ? "Path leaked" : ""
+        )
+    } catch as e {
+        Check(false, "cloud sync export payload builds", e.Message)
+    } finally {
+        for field, value in previous
+            AppState.%field% := value
+    }
+}
+
+; Utils\Json.ahk parses every cloud sync response, every downloaded package and
+; the phrase store files. It once never consumed the digits of a positive
+; number, so Integer("") threw and any payload holding a number failed to load.
+CheckJsonParser() {
+    try {
+        parsed := Json.Parse(
+            '{"int": 1, "negative": -12, "float": 1.5, "exp": 2e3,'
+            . ' "nested": {"list": [0, 2, 3.25]}}'
+        )
+    } catch as e {
+        Check(false, "json parser reads a payload with numbers", e.Message)
+        return
+    }
+
+    Check(parsed is Map, "json parser returns a map for an object")
+    Check(
+        parsed.Has("int") && parsed["int"] == 1,
+        "json parser reads a positive integer",
+        "got " (parsed.Has("int") ? parsed["int"] : "nothing")
+    )
+    Check(
+        parsed.Has("negative") && parsed["negative"] == -12,
+        "json parser reads a negative integer"
+    )
+    Check(
+        parsed.Has("float") && parsed["float"] == 1.5,
+        "json parser reads a decimal"
+    )
+    Check(
+        parsed.Has("exp") && parsed["exp"] == 2000,
+        "json parser reads an exponent"
+    )
+    Check(
+        parsed.Has("nested") && parsed["nested"]["list"][2] == 2
+            && parsed["nested"]["list"][3] == 3.25,
+        "json parser reads numbers inside arrays"
+    )
+
+    original := Map(
+        "schemaVersion", 1,
+        "phrases", [Map("order", 3, "name", "中文")],
+        "enabled", false
+    )
+    restored := Json.Parse(Json.Stringify(original, true))
+
+    Check(
+        restored["schemaVersion"] == 1
+            && restored["phrases"][1]["order"] == 3
+            && restored["phrases"][1]["name"] == "中文"
+            && restored["enabled"] == 0,
+        "json writer and parser round trip numbers and unicode"
+    )
+}
+
+; The upload package is built from the live state, hashed, written with
+; Json.Stringify and read back with Json.Parse. Exercise that whole loop so a
+; serializer or parser regression cannot silently break every sync again.
+CheckCloudSyncPackageRoundTrip() {
+    previous := Map(
+        "ConfigFile", AppState.ConfigFile,
+        "CloudSyncDir", AppState.CloudSyncDir,
+        "CloudSyncStateFile", AppState.CloudSyncStateFile,
+        "CloudSyncDeviceName", AppState.CloudSyncDeviceName,
+        "MouseControlSpeedPercent", AppState.MouseControlSpeedPercent
+    )
+
+    stateDir := A_Temp "\capslock-sync-state-" A_TickCount
+    iniPath := A_Temp "\capslock-sync-" A_TickCount ".ini"
+
+    try {
+        if FileExist(iniPath)
+            FileDelete(iniPath)
+
+        AppState.CloudSyncDir := stateDir
+        AppState.CloudSyncStateFile := stateDir "\state.ini"
+        AppState.CloudSyncDeviceName := "regression-device"
+        AppState.ConfigFile := iniPath
+        AppState.MouseControlSpeedPercent := 175
+
+        package := CloudSyncModel.FinalizePackage(CloudSyncModel.BuildPackage())
+
+        Check(
+            CloudSyncModel.VerifyPackage(package),
+            "cloud sync package verifies after it is built"
+        )
+
+        speed := package["payload"]["config"]["MouseControl"]["speedPercent"]
+        Check(
+            speed == "175",
+            "cloud sync package carries the mouse control speed",
+            "got '" speed "'"
+        )
+
+        text := CloudSyncModel.Serialize(package, true)
+        restored := CloudSyncModel.Deserialize(text)
+
+        Check(
+            CloudSyncModel.VerifyPackage(restored),
+            "cloud sync package survives a serialize and parse round trip",
+            "payload: " StrLen(text) " characters"
+        )
+
+        Check(
+            CloudSyncSerializer.ImportConfig(restored["payload"]["config"]),
+            "cloud sync package config imports into the local ini"
+        )
+
+        AppState.MouseControlSpeedPercent := 0
+        ConfigManager.Load()
+
+        Check(
+            AppState.MouseControlSpeedPercent == 175,
+            "imported cloud sync config reaches the live state",
+            "got " AppState.MouseControlSpeedPercent
+        )
+    } catch as e {
+        Check(false, "cloud sync package round trip", e.Message)
+    } finally {
+        for field, value in previous
+            AppState.%field% := value
+        if DirExist(stateDir)
+            try DirDelete(stateDir, true)
+        if FileExist(iniPath)
+            FileDelete(iniPath)
+    }
+}
+
+; CloudSyncStorage writes the local sync baseline and stages the downloaded
+; package before applying it. FileDelete throws on a missing file, so the very
+; first sync used to fail while saving its baseline. An empty phrase list also
+; skipped creating QuickPhrases.ini, which made the apply step reject the
+; package. Both paths are exercised here.
+CheckCloudSyncStorage() {
+    previous := Map(
+        "CloudSyncBaseFile", AppState.CloudSyncBaseFile,
+        "CloudSyncDir", AppState.CloudSyncDir
+    )
+
+    dir := A_Temp "\capslock-sync-storage-" A_TickCount
+    basePath := dir "\base.json"
+    stagingDir := dir "\staging\apply-regression"
+
+    try {
+        DirCreate(dir)
+
+        AppState.CloudSyncBaseFile := basePath
+        AppState.CloudSyncDir := dir
+
+        package := Map(
+            "schemaVersion", CloudSyncModel.SchemaVersion,
+            "revision", Map("id", "regression-revision"),
+            "payload", Map(
+                "config", Map("MouseControl", Map("speedPercent", "150")),
+                "quickPhrases", []
+            )
+        )
+        CloudSyncModel.FinalizePackage(package)
+
+        Check(
+            !FileExist(basePath),
+            "cloud sync baseline starts absent"
+        )
+
+        Check(
+            CloudSyncStorage.WriteBase(package),
+            "cloud sync baseline writes when the file is missing"
+        )
+        Check(
+            FileExist(basePath),
+            "cloud sync baseline file exists after the first write"
+        )
+
+        Check(
+            CloudSyncStorage.WriteBase(package),
+            "cloud sync baseline overwrites an existing file"
+        )
+
+        Check(
+            CloudSyncStorage._BuildStaging(package, stagingDir),
+            "cloud sync staging accepts an empty phrase list"
+        )
+        Check(
+            FileExist(stagingDir "\QuickPhrases.ini"),
+            "cloud sync staging creates QuickPhrases.ini for an empty phrase list"
+        )
+    } catch as e {
+        Check(false, "cloud sync storage regression", e.Message)
+    } finally {
+        for field, value in previous
+            AppState.%field% := value
+        if DirExist(dir)
+            try DirDelete(dir, true)
+    }
+}
+
 ; A fresh installation has no Config.ini, so Load() returns before assigning
 ; any field. Save() must still write every declared default without throwing.
 CheckConfigFreshInstallSave() {
@@ -1744,6 +2036,10 @@ Main() {
     CheckCloudSyncTargetPersistence()
     CheckWebDavParentCollections()
     CheckConfigCloudSyncRoundTrip()
+    CheckCloudSyncExportPayload()
+    CheckJsonParser()
+    CheckCloudSyncPackageRoundTrip()
+    CheckCloudSyncStorage()
     CheckConfigFreshInstallSave()
     CheckQuickPhraseRegressions(root)
     CheckImageToolsHotkeys(root)

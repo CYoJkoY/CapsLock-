@@ -269,8 +269,15 @@ class JsonParser {
     _ParseNumber() {
         start := this.Pos
 
-        if this._Take("-")
-            this._ConsumeDigits()
+        ; The minus sign is optional, so the integer digits must be consumed
+        ; either way. Consuming them only after "-" left every positive number
+        ; with an empty token, and Integer("") threw, which made any payload
+        ; holding a number (schemaVersion, phrase order, API ids) unparseable.
+        this._Take("-")
+
+        if !this._IsDigitAtCurrent()
+            throw Error("Invalid JSON number")
+        this._ConsumeDigits()
 
         if this._Take(".") {
             if !this._IsDigitAtCurrent()

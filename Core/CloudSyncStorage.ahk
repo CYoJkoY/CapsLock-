@@ -51,6 +51,25 @@ class CloudSyncStorage {
         }
     }
 
+    ; Persist the synchronization baseline. FileDelete throws when the file is
+    ; absent, which is the normal case on the very first sync, so only delete an
+    ; existing file; otherwise every first upload failed right after succeeding.
+    static WriteBase(package) {
+        try {
+            if FileExist(AppState.CloudSyncBaseFile)
+                FileDelete(AppState.CloudSyncBaseFile)
+
+            FileAppend(
+                CloudSyncModel.Serialize(package, true),
+                AppState.CloudSyncBaseFile,
+                "UTF-8"
+            )
+            return true
+        } catch {
+            return false
+        }
+    }
+
     static BackupCurrentState() {
         timestamp := CloudSyncModel.CreateRevisionId()
         backupDir := AppState.CloudSyncBackupDir "\" timestamp
@@ -111,6 +130,14 @@ class CloudSyncStorage {
             return false
 
         qpPath := stagingDir "\QuickPhrases.ini"
+
+        ; An empty phrase list must still leave a QuickPhrases.ini behind:
+        ; _ReplaceQuickPhrases requires that file, so skipping it made every
+        ; sync between two devices without quick phrases fail the apply.
+        try
+            FileAppend("", qpPath, "UTF-8-RAW")
+        catch
+            return false
 
         for phrase in package["payload"]["quickPhrases"] {
             if !IsObject(phrase) || !(phrase is Map)
