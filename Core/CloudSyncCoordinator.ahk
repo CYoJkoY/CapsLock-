@@ -683,17 +683,7 @@ class CloudSyncCoordinator {
     }
 
     static _SaveBase(package) {
-        try {
-            FileDelete(AppState.CloudSyncBaseFile)
-            FileAppend(
-                CloudSyncModel.Serialize(package, true),
-                AppState.CloudSyncBaseFile,
-                "UTF-8"
-            )
-            return true
-        } catch {
-            return false
-        }
+        return CloudSyncStorage.WriteBase(package)
     }
 
     static _LoadBasePackage() {
