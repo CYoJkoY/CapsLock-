@@ -44,6 +44,9 @@ class AppState {
     ; --- Paths ---
     static ConfigFile := A_ScriptDir "\configs\Config.ini"
     static HistoryFile := A_ScriptDir "\configs\ClipHistory.bin"
+    static LogDir := A_ScriptDir "\configs\logs"
+    ; Legacy-only: the single-byte key that obfuscated clipboard history files
+    ; written before the DPAPI format. New writes never use it.
     static ENCRYPT_KEY := 0x5A
     static _init := DirExist(A_ScriptDir "\configs") ? "" : DirCreate(A_ScriptDir "\configs")
 
@@ -144,7 +147,6 @@ class AppState {
     static CloudSyncTarget := ""
     static CloudSyncAutoEnabled := false
     static CloudSyncInterval := 30
-    static CloudSyncEncryptionEnabled := false
     static CloudSyncDeviceName := ""
     static CloudSyncGitHubOwner := ""
     static CloudSyncGitHubRepository := ""

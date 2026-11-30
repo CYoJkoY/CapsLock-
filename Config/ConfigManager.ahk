@@ -54,9 +54,6 @@ class ConfigManager {
                 ? Clamp(Integer(intervalText), 5, 1440)
                 : 30
 
-        AppState.CloudSyncEncryptionEnabled :=
-            IniRead(cfg, "CloudSync", "encryption", "0") == "1"
-
         AppState.CloudSyncDeviceName :=
             Trim(
                 IniRead(cfg, "CloudSync", "deviceName", "")
@@ -296,7 +293,9 @@ class ConfigManager {
         IniWrite(AppState.CloudSyncTarget, cfg, "CloudSync", "target")
         IniWrite(AppState.CloudSyncAutoEnabled ? "1" : "0", cfg, "CloudSync", "autoSync")
         IniWrite(AppState.CloudSyncInterval, cfg, "CloudSync", "interval")
-        IniWrite(AppState.CloudSyncEncryptionEnabled ? "1" : "0", cfg, "CloudSync", "encryption")
+        ; Older builds wrote an "encryption" flag that nothing ever read; drop it
+        ; so a leftover key cannot imply a protection that is not applied.
+        try IniDelete(cfg, "CloudSync", "encryption")
         IniWrite(AppState.CloudSyncDeviceName, cfg, "CloudSync", "deviceName")
 
         IniWrite(AppState.CloudSyncGitHubOwner, cfg, "CloudSyncGitHub", "owner")
