@@ -31,7 +31,7 @@ jobs:
       - name: Install AutoHotkey
         uses: holy-tao/install-autohotkey@37e2ba93564d85ce51426c4e77efcbda81b65c24
         with:
-          version: '2.0.28'
+          version: '2.0.33'
 
       - name: Validate AutoHotkey source
         shell: pwsh
@@ -47,6 +47,11 @@ jobs:
         shell: pwsh
         timeout-minutes: 2
         run: .\scripts\ci\Invoke-Ahk.ps1 .\scripts\HistoryGuiPaging.ahk -TimeoutSeconds 90
+
+      - name: Clipboard history storage and DPAPI migration checks
+        shell: pwsh
+        timeout-minutes: 2
+        run: .\scripts\ci\Invoke-Ahk.ps1 .\scripts\HistoryStorageSmoke.ahk -TimeoutSeconds 90
 
       - name: Permanent file deletion checks
         shell: pwsh

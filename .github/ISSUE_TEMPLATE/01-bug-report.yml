@@ -30,7 +30,7 @@ body:
     attributes:
       label: AutoHotkey version
       description: Required when running from source; include it for compiled builds when known.
-      placeholder: v2.0.27
+      placeholder: v2.0.33
     validations:
       required: false
   - type: dropdown

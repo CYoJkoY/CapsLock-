@@ -50,7 +50,7 @@ jobs:
           icon: .\assets\CapsLock-.ico
           target: x86
           compression: none
-          ahk-tag: v2.0.28
+          ahk-tag: v2.0.33
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build (x64)
@@ -61,7 +61,7 @@ jobs:
           icon: .\assets\CapsLock-.ico
           target: x64
           compression: none
-          ahk-tag: v2.0.28
+          ahk-tag: v2.0.33
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload to Release
@@ -97,7 +97,7 @@ jobs:
       - name: Install AutoHotkey
         uses: holy-tao/install-autohotkey@37e2ba93564d85ce51426c4e77efcbda81b65c24
         with:
-          version: '2.0.28'
+          version: '2.0.33'
 
       - name: Install ImageMagick for icon generation
         shell: pwsh

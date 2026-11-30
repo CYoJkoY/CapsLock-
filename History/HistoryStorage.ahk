@@ -4,6 +4,7 @@ class HistoryManager {
     static savePending := false
     static saveTimer := ""
     static revision := 0
+    static MAGIC := "CLH2"
 
     static Replaced() {
         this.revision++
@@ -24,44 +25,14 @@ class HistoryManager {
             return
 
         try {
-            count := history.ReadInt()
-
-            if count <= 0 {
-                history.Close()
-                if count == 0 {
-                    AppState.History := []
-                    this.Replaced()
-                }
-                return
-            }
-
-            list := []
-
-            loop count {
-                size := history.ReadInt()
-
-                if size <= 0
-                    break
-
-                buf := Buffer(size)
-
-                if history.RawRead(buf, size) != size
-                    break
-
-                CryptBuffer(buf)
-
-                p := 0
-
-                timeLen := NumGet(buf, p, "Int"), p += 4
-                timeStr := StrGet(buf.Ptr + p, timeLen, "UTF-8"), p += timeLen
-
-                srcLen := NumGet(buf, p, "Int"), p += 4
-                srcStr := StrGet(buf.Ptr + p, srcLen, "UTF-8"), p += srcLen
-
-                txtLen := NumGet(buf, p, "Int"), p += 4
-                txtStr := StrGet(buf.Ptr + p, txtLen, "UTF-8")
-
-                list.Push(Map("time", timeStr, "source", srcStr, "text", txtStr))
+            magic := Buffer(4, 0)
+            magicRead := history.RawRead(magic, 4)
+            if magicRead == 4 && StrGet(magic.Ptr, 4, "CP0") == this.MAGIC {
+                list := this._ReadDPAPIPayload(history)
+            } else {
+                list := this._ReadLegacyPayload(history, NumGet(magic, 0, "Int"))
+                if IsObject(list)
+                    this.savePending := true
             }
         } catch {
             list := []
@@ -69,11 +40,17 @@ class HistoryManager {
 
         history.Close()
 
+        if !IsObject(list)
+            list := []
+
         while list.Length > AppState.MaxHistory
             list.Pop()
 
         AppState.History := list
         this.Replaced()
+
+        if this.savePending
+            this.DoSave()
     }
 
     static ScheduleSave() {
@@ -112,53 +89,167 @@ class HistoryManager {
         if !IsObject(history)
             return
 
-        writeOK := false
-
         try {
-            history.WriteInt(AppState.History.Length)
-
-            for item in AppState.History {
-                timeStr := item["time"]
-                srcStr := item["source"]
-                txtStr := item["text"]
-
-                timeSize := StrPut(timeStr, "UTF-8")
-                srcSize := StrPut(srcStr, "UTF-8")
-                txtSize := StrPut(txtStr, "UTF-8")
-
-                total := 4 + timeSize + 4 + srcSize + 4 + txtSize
-                buf := Buffer(total, 0)
-
-                p := 0
-                NumPut("Int", timeSize, buf, p), p += 4
-                StrPut(timeStr, buf.Ptr + p, timeSize, "UTF-8"), p += timeSize
-                NumPut("Int", srcSize, buf, p), p += 4
-                StrPut(srcStr, buf.Ptr + p, srcSize, "UTF-8"), p += srcSize
-                NumPut("Int", txtSize, buf, p), p += 4
-                StrPut(txtStr, buf.Ptr + p, txtSize, "UTF-8")
-
-                CryptBuffer(buf)
-
-                history.WriteInt(buf.Size)
-                history.RawWrite(buf, buf.Size)
-            }
-
-            writeOK := true
+            payload := this._BuildPayload()
+            encrypted := DPAPI.Protect(payload)
+            magic := Buffer(4, 0)
+            StrPut(this.MAGIC, magic.Ptr, 4, "CP0")
+            history.RawWrite(magic, magic.Size)
+            history.RawWrite(encrypted, encrypted.Size)
+            history.Close()
         } catch {
-            writeOK := false
-        } finally {
             try history.Close()
-        }
-
-        if !writeOK {
             try FileDelete(tmpPath)
-            return
         }
 
         try {
             FileMove(tmpPath, targetPath, true)
         } catch {
         }
+    }
+
+    static _ReadLegacyPayload(file, firstInt) {
+        count := firstInt
+
+        if count == 0
+            return []
+
+        if !IsObject(file)
+            return ""
+
+        if count < 0
+            return ""
+
+        list := []
+
+        loop count {
+            size := file.ReadInt()
+
+            if size <= 0
+                return ""
+
+            buf := Buffer(size)
+
+            if file.RawRead(buf, size) != size
+                return ""
+
+            CryptBuffer(buf)
+
+            p := 0
+
+            timeLen := NumGet(buf, p, "Int"), p += 4
+            timeStr := StrGet(buf.Ptr + p, timeLen, "UTF-8"), p += timeLen
+
+            srcLen := NumGet(buf, p, "Int"), p += 4
+            srcStr := StrGet(buf.Ptr + p, srcLen, "UTF-8"), p += srcLen
+
+            txtLen := NumGet(buf, p, "Int"), p += 4
+            txtStr := StrGet(buf.Ptr + p, txtLen, "UTF-8")
+
+            list.Push(Map("time", timeStr, "source", srcStr, "text", txtStr))
+        }
+
+        return list
+    }
+
+    static _ReadDPAPIPayload(file) {
+        encrypted := Buffer(file.Length - file.Pos, 0)
+        file.RawRead(encrypted, encrypted.Size)
+        payload := DPAPI.Unprotect(encrypted)
+
+        if payload.Size < 4
+            return []
+
+        count := NumGet(payload, 0, "Int")
+
+        if count <= 0
+            return []
+
+        list := []
+        p := 4
+
+        loop count {
+            if p + 4 > payload.Size
+                break
+
+            timeLen := NumGet(payload, p, "Int"), p += 4
+
+            if p + timeLen > payload.Size
+                break
+
+            timeStr := StrGet(payload.Ptr + p, timeLen, "UTF-8"), p += timeLen
+
+            if p + 4 > payload.Size
+                break
+
+            srcLen := NumGet(payload, p, "Int"), p += 4
+
+            if p + srcLen > payload.Size
+                break
+
+            srcStr := StrGet(payload.Ptr + p, srcLen, "UTF-8"), p += srcLen
+
+            if p + 4 > payload.Size
+                break
+
+            txtLen := NumGet(payload, p, "Int")
+            p += 4
+
+            if p + txtLen > payload.Size
+                break
+
+            txtStr := StrGet(payload.Ptr + p, txtLen, "UTF-8")
+            p += txtLen
+
+            list.Push(Map("time", timeStr, "source", srcStr, "text", txtStr))
+        }
+
+        return list
+    }
+
+    static _BuildPayload() {
+        chunks := []
+
+        for item in AppState.History {
+            timeStr := item["time"]
+            srcStr := item["source"]
+            txtStr := item["text"]
+
+            timeSize := StrPut(timeStr, "UTF-8")
+            srcSize := StrPut(srcStr, "UTF-8")
+            txtSize := StrPut(txtStr, "UTF-8")
+
+            total := 4 + timeSize + 4 + srcSize + 4 + txtSize
+            buf := Buffer(total, 0)
+
+            p := 0
+            NumPut("Int", timeSize, buf, p), p += 4
+            StrPut(timeStr, buf.Ptr + p, timeSize, "UTF-8"), p += timeSize
+            NumPut("Int", srcSize, buf, p), p += 4
+            StrPut(srcStr, buf.Ptr + p, srcSize, "UTF-8"), p += srcSize
+            NumPut("Int", txtSize, buf, p), p += 4
+            StrPut(txtStr, buf.Ptr + p, txtSize, "UTF-8")
+
+            chunks.Push(buf)
+        }
+
+        header := Buffer(4, 0)
+        NumPut("Int", AppState.History.Length, header, 0)
+        chunks.InsertAt(1, header)
+
+        totalSize := 0
+        for chunk in chunks
+            totalSize += chunk.Size
+
+        payload := Buffer(totalSize, 0)
+        p := 0
+
+        for chunk in chunks {
+            DllCall("Kernel32\RtlMoveMemory", "Ptr", payload.Ptr + p, "Ptr", chunk.Ptr, "Ptr", chunk.Size)
+            p += chunk.Size
+        }
+
+        return payload
     }
 
     static Add(text, source := "Manual Copy") {

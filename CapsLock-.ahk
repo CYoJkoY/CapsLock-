@@ -30,6 +30,7 @@ FileInstall("lang.csv", A_ScriptDir "\lang.csv", 1)
 #Include "Utils\Random.ahk"
 #Include "Utils\HttpClient.ahk"
 #Include "Utils\SecureStorage.ahk"
+#Include "Utils\Logger.ahk"
 
 #Include "Core\QuickPhraseStore.ahk"
 #Include "Core\CloudSyncIdentity.ahk"
@@ -96,6 +97,10 @@ FileInstall("lang.csv", A_ScriptDir "\lang.csv", 1)
 #Include "UI\ImageToolsGui.ahk"
 #Include "UI\CommandPaletteGui.ahk"
 
+Logger.Init(AppState.LogDir "\CapsLock-.log")
+OnError(CapsLockUnhandledError)
+Logger.Info("Application started (v" AppVersion.Current ")")
+
 Language.SetCloudSyncDirtyCallback(ObjBindMethod(CloudSyncCoordinator, "MarkLocalChanged"))
 
 Language.Load()
@@ -118,6 +123,7 @@ TraySetup()
 OnClipboardChange(ClipboardChanged)
 
 OnExit((*) => (
+    Logger.Info("Application shutting down"),
     CloudSyncCoordinator.Shutdown(),
     WindowHole.Stop(),
     Spotlight.Stop(),
@@ -129,3 +135,12 @@ OnExit((*) => (
     HistoryManager.ForceSave(),
     CleanupManager.OnExit()
 ))
+
+CapsLockUnhandledError(err, mode) {
+    text := "Unhandled error (" mode "): " err.Message
+    try text .= "`n  What: " err.What
+    try text .= "`n  File: " err.File " (line " err.Line ")"
+    try text .= "`n" err.Stack
+    Logger.Error(text)
+    return 0
+}

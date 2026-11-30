@@ -387,8 +387,12 @@ configs/
 ├── Config.ini
 ├── ClipHistory.bin
 ├── QuickPhrases.ini
-└── QuickPhrases/
+├── QuickPhrases/
+└── logs/
+    └── CapsLock-.log
 ```
+
+`logs/CapsLock-.log` collects lifecycle entries and unhandled-error diagnostics, rotates to `.1` once it passes 1 MiB, and is safe to delete at any time.
 
 The application creates this directory automatically. Cloud Sync remains opt-in; without an enabled and configured provider, the application stays entirely local. The CloudSync directory contains synchronization metadata, encrypted local credentials, backups, conflicts, and staging state. These files are not uploaded as a directory.
 
@@ -456,9 +460,7 @@ The interface language is initialized by the language system and may be persiste
 
 Clipboard history is local data and may contain sensitive text, file paths, or application-specific content.
 
-The history persistence layer applies a fixed XOR-based transform. This is **obfuscation, not strong cryptography**, and it should not be treated as protection against a local attacker.
-
-For stronger protection, rely on Windows storage protections such as BitLocker or EFS around the relevant data rather than treating the built-in transform as a cryptographic boundary.
+The history persistence layer uses Windows DPAPI so that the stored clipboard records are bound to the current Windows user. For stronger protection, rely on Windows storage protections such as BitLocker or EFS around the relevant data rather than treating DPAPI as a cryptographic boundary.
 
 <a name="readme-development"></a>
 
@@ -527,7 +529,7 @@ The repository includes GitHub Actions for:
 - AutoHotkey syntax validation and headless source regressions through `.github/workflows/test.yml`;
 - tagged x86/x64 release builds through `.github/workflows/release.yml`.
 
-Release compilation uses **AutoHotkey v2.0.28** through the configured build action. The manual workflow also offers a separate, opt-in AHKCompiler evaluation artifact; it does not affect tagged release executables. CI installs ImageMagick only to generate the application icon.
+Release compilation uses **AutoHotkey v2.0.33** through the configured build action. The manual workflow also offers a separate, opt-in AHKCompiler evaluation artifact; it does not affect tagged release executables. CI installs ImageMagick only to generate the application icon.
 
 ### Project status
 
