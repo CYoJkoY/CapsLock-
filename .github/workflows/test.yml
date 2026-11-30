@@ -43,6 +43,11 @@ jobs:
         timeout-minutes: 2
         run: .\scripts\ci\Invoke-Ahk.ps1 .\scripts\HotkeyRegression.ahk -TimeoutSeconds 90
 
+      - name: Hotkey regression checks (x86)
+        shell: pwsh
+        timeout-minutes: 2
+        run: .\scripts\ci\Invoke-Ahk.ps1 .\scripts\HotkeyRegression.ahk -Architecture x86 -TimeoutSeconds 90
+
       - name: History search, preview, and paging checks
         shell: pwsh
         timeout-minutes: 2
@@ -52,6 +57,11 @@ jobs:
         shell: pwsh
         timeout-minutes: 2
         run: .\scripts\ci\Invoke-Ahk.ps1 .\scripts\HistoryStorageSmoke.ahk -TimeoutSeconds 90
+
+      - name: Clipboard history storage and DPAPI migration checks (x86)
+        shell: pwsh
+        timeout-minutes: 2
+        run: .\scripts\ci\Invoke-Ahk.ps1 .\scripts\HistoryStorageSmoke.ahk -Architecture x86 -TimeoutSeconds 90
 
       - name: Permanent file deletion checks
         shell: pwsh

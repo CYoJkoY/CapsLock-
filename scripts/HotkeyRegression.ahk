@@ -1243,6 +1243,40 @@ CheckJsonParser() {
     )
 }
 
+; Sha256 feeds the device identity, the package content hash and the Google
+; OAuth PKCE verifier, so a broken hash silently breaks every provider. The
+; BCryptGetProperty call used to omit its dwFlags argument, which made AHK
+; treat the trailing type as the return type: the 32-bit build then failed
+; with "Parameter list too small" while the 64-bit build called the API with
+; an indeterminate dwFlags and only appeared to work.
+CheckSha256() {
+    vectors := Map(
+        "", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        "The quick brown fox jumps over the lazy dog",
+            "d7a8fbb307d7809469ca9abcb0082e4f8d5651e46d3cdb762d02d0bf37c9e592",
+        "中文文本", "2dc1ebe5ba15afd5176c844129fa871cde2e0906a5d98027eb074fdead038c70"
+    )
+
+    failures := []
+
+    for input, expected in vectors {
+        try actual := Sha256(input)
+        catch as e {
+            failures.Push("input '" input "' threw: " e.Message)
+            continue
+        }
+        if actual != expected
+            failures.Push("input '" input "' produced '" actual "'")
+    }
+
+    Check(
+        failures.Length == 0,
+        "sha256 matches known vectors on this architecture",
+        JoinList(failures)
+    )
+}
+
 ; The upload package is built from the live state, hashed, written with
 ; Json.Stringify and read back with Json.Parse. Exercise that whole loop so a
 ; serializer or parser regression cannot silently break every sync again.
@@ -2038,6 +2072,7 @@ Main() {
     CheckConfigCloudSyncRoundTrip()
     CheckCloudSyncExportPayload()
     CheckJsonParser()
+    CheckSha256()
     CheckCloudSyncPackageRoundTrip()
     CheckCloudSyncStorage()
     CheckConfigFreshInstallSave()
