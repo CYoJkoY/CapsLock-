@@ -41,6 +41,7 @@ Sha256Bytes(text) {
             "UInt*", &objLength,
             "UInt", 4,
             "UInt*", &cbResult,
+            "UInt", 0,
             "UInt"
         )
         if status != 0

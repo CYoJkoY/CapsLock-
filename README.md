@@ -526,7 +526,7 @@ The entry point owns composition and lifecycle only. Feature behavior stays in `
 
 The repository includes GitHub Actions for:
 
-- AutoHotkey syntax validation and headless source regressions through `.github/workflows/test.yml`;
+- AutoHotkey syntax validation and headless source regressions on x86 and x64 through `.github/workflows/test.yml`;
 - tagged x86/x64 release builds through `.github/workflows/release.yml`.
 
 Release compilation uses **AutoHotkey v2.0.33** through the configured build action. The manual workflow also offers a separate, opt-in AHKCompiler evaluation artifact; it does not affect tagged release executables. CI installs ImageMagick only to generate the application icon.
