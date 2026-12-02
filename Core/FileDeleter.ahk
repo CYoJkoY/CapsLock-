@@ -167,15 +167,18 @@ class FileDeleter {
             paths
         )
         ThemeHelper._SetWindowTheme(pathList.Hwnd, ThemeHelper.ThemeClass("explorer"))
-        confirm := ThemeHelper.AddButton(dialog, "x310 y+16 w112 h32", Lang("FILE_DELETE_CONFIRM"), "danger")
-        cancel := ThemeHelper.AddButton(dialog, "Default x+12 yp w112 h32", Lang("GUI_CANCEL"))
+        ; The destructive action sits on the right and owns the default focus,
+        ; so Space confirms the deletion instead of cancelling it. Cancel keeps
+        ; the Escape shortcut and stays one Tab stop away.
+        cancel := ThemeHelper.AddButton(dialog, "x310 y+16 w112 h32", Lang("GUI_CANCEL"))
+        confirm := ThemeHelper.AddButton(dialog, "Default x+12 yp w112 h32", Lang("FILE_DELETE_CONFIRM"), "danger")
         confirm.OnEvent("Click", (*) => Finish(true))
         cancel.OnEvent("Click", (*) => Finish(false))
         dialog.OnEvent("Escape", (*) => Finish(false))
         dialog.OnEvent("Close", (*) => Finish(false))
         ThemeHelper.ApplyWindowTheme(dialog.Hwnd)
         dialog.Show("w566 AutoSize Center")
-        cancel.Focus()
+        confirm.Focus()
         try {
             while !result.closed
                 Sleep(20)
