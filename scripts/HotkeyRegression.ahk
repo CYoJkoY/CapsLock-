@@ -161,12 +161,16 @@ class FileHelper {
 class HttpClient {
     static Request(method, url, headers, body, timeout) {
         global gCloudSyncTestRequestUrl, gCloudSyncTestRequests, gCloudSyncTestStatuses
+        global gCloudSyncTestBodies
         gCloudSyncTestRequestUrl := url
-        gCloudSyncTestRequests.Push({ method: method, url: url })
+        gCloudSyncTestRequests.Push({ method: method, url: url, body: body })
         status := gCloudSyncTestStatuses.Length > 0
             ? gCloudSyncTestStatuses.RemoveAt(1)
             : 200
-        return { status: status, body: "", headers: "" }
+        responseBody := gCloudSyncTestBodies.Length > 0
+            ? gCloudSyncTestBodies.RemoveAt(1)
+            : ""
+        return { status: status, body: responseBody, headers: "" }
     }
 
     static IsSuccess(response) {
@@ -177,6 +181,7 @@ class HttpClient {
 global gCloudSyncTestRequestUrl := ""
 global gCloudSyncTestRequests := []
 global gCloudSyncTestStatuses := []
+global gCloudSyncTestBodies := []
 
 class GoogleOAuth {
 }
@@ -1250,6 +1255,78 @@ CheckJsonParser() {
     )
 }
 
+; The Gist API rejected the payload with "Invalid request. Invalid property
+; /public: Data type must be one of: boolean, string." Drive the real provider
+; against the captured transport and assert the exact bytes it would send.
+CheckGitHubGistUploadPayload() {
+    global gCloudSyncTestRequests, gCloudSyncTestStatuses, gCloudSyncTestBodies
+
+    provider := GitHubGistProvider()
+    originalTarget := AppState.CloudSyncTarget
+
+    try {
+        ; Creating a Gist is the branch that carried the bad flag. GitHub answers
+        ; with its real validation error, which has to reach the caller.
+        AppState.CloudSyncTarget := ""
+        gCloudSyncTestRequests := []
+        gCloudSyncTestStatuses := [422]
+        gCloudSyncTestBodies := [
+            '{"message":"Invalid request.\n\nInvalid property /public: '
+                . 'Data type must be one of: boolean, string."}'
+        ]
+        createError := ""
+        try provider.Upload("{}", "", "")
+        catch as err
+            createError := err.Message
+
+        createBody := gCloudSyncTestRequests.Length ? gCloudSyncTestRequests[1].body : ""
+        Check(
+            gCloudSyncTestRequests.Length == 1
+                && gCloudSyncTestRequests[1].method == "POST"
+                && gCloudSyncTestRequests[1].url == GitHubGistProvider.ApiBase "/gists"
+                && InStr(createBody, Chr(34) . "public" . Chr(34) . ":false") > 0
+                && InStr(createBody, Chr(34) . "public" . Chr(34) . ":0") == 0,
+            "gist creation sends the public flag as a JSON boolean",
+            "body=" createBody
+        )
+        Check(
+            InStr(createError, "Invalid property /public") > 0,
+            "gist creation surfaces the GitHub validation message",
+            createError
+        )
+
+        ; Updating an existing Gist must not resend the flag at all.
+        AppState.CloudSyncTarget := "gist-regression"
+        gCloudSyncTestRequests := []
+        gCloudSyncTestStatuses := [404]
+        gCloudSyncTestBodies := ['{"message":"Not Found"}']
+        updateError := ""
+        try provider.Upload("{}", "", "")
+        catch as err
+            updateError := err.Message
+
+        updateBody := gCloudSyncTestRequests.Length ? gCloudSyncTestRequests[1].body : ""
+        Check(
+            gCloudSyncTestRequests.Length == 1
+                && gCloudSyncTestRequests[1].method == "PATCH"
+                && InStr(updateBody, "capslock-sync.json") > 0
+                && InStr(updateBody, Chr(34) . "public" . Chr(34)) == 0,
+            "gist update sends only the files payload",
+            "body=" updateBody
+        )
+        Check(
+            InStr(updateError, "no longer exists") > 0,
+            "gist update reports a missing gist",
+            updateError
+        )
+    } finally {
+        AppState.CloudSyncTarget := originalTarget
+        gCloudSyncTestRequests := []
+        gCloudSyncTestStatuses := []
+        gCloudSyncTestBodies := []
+    }
+}
+
 ; Sha256 feeds the device identity, the package content hash and the Google
 ; OAuth PKCE verifier, so a broken hash silently breaks every provider. The
 ; BCryptGetProperty call used to omit its dwFlags argument, which made AHK
@@ -2079,6 +2156,7 @@ Main() {
     CheckConfigCloudSyncRoundTrip()
     CheckCloudSyncExportPayload()
     CheckJsonParser()
+    CheckGitHubGistUploadPayload()
     CheckSha256()
     CheckCloudSyncPackageRoundTrip()
     CheckCloudSyncStorage()
