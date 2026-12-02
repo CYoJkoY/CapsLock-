@@ -1241,6 +1241,13 @@ CheckJsonParser() {
             && restored["enabled"] == 0,
         "json writer and parser round trip numbers and unicode"
     )
+
+    ; AutoHotkey's false is the number 0, so a wrapped literal is the only way to
+    ; reach an API that validates types: GitHub rejects "public": 0.
+    Check(
+        Json.Stringify(Map("public", Json.Raw("false")), false) == '{"public":false}',
+        "json writer emits a wrapped boolean literal"
+    )
 }
 
 ; Sha256 feeds the device identity, the package content hash and the Google
