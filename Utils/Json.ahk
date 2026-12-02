@@ -1,11 +1,28 @@
 #Requires AutoHotkey v2.0
 
+; AutoHotkey has no boolean type: false *is* the number 0, so Stringify would
+; write it as 0. Wrap a value in a literal when a remote API validates the JSON
+; type instead of the value (GitHub rejects "public": 0 with "Data type must be
+; one of: boolean, string").
+class JsonLiteral {
+    __New(text) {
+        this.Text := String(text)
+    }
+}
+
 class Json {
+    static Raw(text) {
+        return JsonLiteral(text)
+    }
+
     static Stringify(value, pretty := false, indent := 0) {
         return this._Stringify(value, pretty, indent)
     }
 
     static _Stringify(value, pretty, indent) {
+        if value is JsonLiteral
+            return value.Text
+
         if !IsObject(value) {
             if value is String
                 return '"' this._Escape(String(value)) '"'

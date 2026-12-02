@@ -145,7 +145,10 @@ class GitHubGistProvider extends CloudSyncProvider {
 
         if target == "" {
             body["description"] := "CapsLock- Cloud Sync"
-            body["public"] := false
+            ; A secret Gist. AutoHotkey stores false as 0, so Json.Stringify alone
+            ; would send "public": 0 and GitHub answers "Invalid request. Invalid
+            ; property /public: Data type must be one of: boolean, string."
+            body["public"] := Json.Raw("false")
 
             response := HttpClient.Request(
                 "POST",
