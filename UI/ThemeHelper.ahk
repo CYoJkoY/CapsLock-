@@ -198,6 +198,20 @@ class ThemeHelper {
         return this._penCache[key]
     }
 
+    ; GetWindowLongPtr and SetWindowLongPtr only exist in 64-bit user32; the
+    ; 32-bit exports are the LONG-sized GetWindowLongW/SetWindowLongW pair. AutoHotkey
+    ; resolves neither from a bare name there, so the x86 build used to abort with
+    ; "Call to nonexistent function" on the first themed control.
+    static _GetWindowStyle(hwnd) {
+        static functionName := A_PtrSize == 8 ? "GetWindowLongPtr" : "GetWindowLongW"
+        return DllCall(functionName, "ptr", hwnd, "int", -16, "ptr")
+    }
+
+    static _SetWindowStyle(hwnd, style) {
+        static functionName := A_PtrSize == 8 ? "SetWindowLongPtr" : "SetWindowLongW"
+        DllCall(functionName, "ptr", hwnd, "int", -16, "ptr", style)
+    }
+
     static StyleButton(ctrl, style := "secondary", parentBg := "") {
         bgColor := this.ButtonColor(style)
         fgColor := this.ButtonTextColor(style)
@@ -208,8 +222,8 @@ class ThemeHelper {
 
         try DllCall("uxtheme\SetWindowTheme", "ptr", hwnd, "ptr", 0, "ptr", 0)
 
-        wstyle := DllCall("GetWindowLongPtr", "ptr", hwnd, "int", -16, "ptr")
-        DllCall("SetWindowLongPtr", "ptr", hwnd, "int", -16, "ptr", wstyle | 0x0000000B)
+        wstyle := this._GetWindowStyle(hwnd)
+        this._SetWindowStyle(hwnd, wstyle | 0x0000000B)
 
         cref := this.RgbToColorRef(bgColor)
         this._btnData[hwnd] := {
@@ -369,7 +383,7 @@ class ThemeHelper {
         ; native scrollbar is present, use the Explorer dark theme so the
         ; scrollbar does not fall back to the light system appearance.
         ; The light theme clears both and uses the system appearance.
-        style := DllCall("GetWindowLongPtr", "ptr", ctrl.Hwnd, "int", -16, "ptr")
+        style := this._GetWindowStyle(ctrl.Hwnd)
         role := (style & 0x00300000) ? "explorer" : "cfd"
 
         this._SetWindowTheme(ctrl.Hwnd, this.ThemeClass(role))
