@@ -117,6 +117,35 @@ function Find-AutoHotkey {
     throw "$name was not found. Pass -Executable, set AHK_EXE, or install AutoHotkey v2 into <repo>\autohotkey."
 }
 
+function ConvertTo-QuotedArgument {
+    param([string] $Value)
+    # Windows PowerShell 5.1 has no ProcessStartInfo.ArgumentList, so the command
+    # line has to be built here with the rules the Windows C runtime unwinds:
+    # quote on whitespace or quotes, double the backslashes that precede a quote,
+    # and double trailing backslashes.
+    if ($Value.Length -gt 0 -and $Value -notmatch '[\s"]') { return $Value }
+    $quoted = [System.Text.StringBuilder]::new()
+    [void] $quoted.Append('"')
+    $backslashes = 0
+    foreach ($character in $Value.ToCharArray()) {
+        if ($character -eq '\') { $backslashes++; continue }
+        if ($character -eq '"') {
+            [void] $quoted.Append('\', (($backslashes * 2) + 1))
+            [void] $quoted.Append('"')
+            $backslashes = 0
+            continue
+        }
+        if ($backslashes -gt 0) {
+            [void] $quoted.Append('\', $backslashes)
+            $backslashes = 0
+        }
+        [void] $quoted.Append($character)
+    }
+    if ($backslashes -gt 0) { [void] $quoted.Append('\', ($backslashes * 2)) }
+    [void] $quoted.Append('"')
+    return $quoted.ToString()
+}
+
 function ConvertTo-WorkflowData {
     param([string] $Text)
     # Escaping required by GitHub Actions workflow commands.
@@ -156,7 +185,14 @@ $startInfo.RedirectStandardError = $true
 $startInfo.StandardOutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $startInfo.StandardErrorEncoding = [System.Text.UTF8Encoding]::new($false)
 $startInfo.WorkingDirectory = (Get-Location).ProviderPath
-foreach ($argument in $arguments) { $startInfo.ArgumentList.Add($argument) }
+foreach ($argument in $arguments) {
+    if ($startInfo.PSObject.Properties.Match('ArgumentList').Count -gt 0) {
+        $startInfo.ArgumentList.Add($argument)
+    }
+}
+if ($startInfo.PSObject.Properties.Match('ArgumentList').Count -eq 0) {
+    $startInfo.Arguments = (@($arguments | ForEach-Object { ConvertTo-QuotedArgument $_ }) -join ' ')
+}
 
 Write-Host "AutoHotkey: $exe"
 Write-Host "Command   : $($arguments -join ' ')"
@@ -174,7 +210,12 @@ if ($exited) {
     $process.WaitForExit()
 }
 else {
-    try { $process.Kill($true) } catch { Write-Warning "Could not stop AutoHotkey: $_" }
+    try {
+        # Kill($true) also ends child processes, but only .NET Core provides it.
+        if ($process.GetType().GetMethod('Kill', [type[]] @([bool]))) { $process.Kill($true) }
+        else { $process.Kill() }
+    }
+    catch { Write-Warning "Could not stop AutoHotkey: $_" }
     [void] $process.WaitForExit(10000)
 }
 $watch.Stop()
