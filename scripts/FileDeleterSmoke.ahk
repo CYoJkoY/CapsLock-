@@ -48,7 +48,11 @@ class ThemeHelper {
     static ApplyWindowTheme(*) {
     }
 
-    static MarkSurface(*) {
+    static _SetWindowTheme(*) {
+    }
+
+    static ThemeClass(name) {
+        return name
     }
 }
 
@@ -192,5 +196,95 @@ if lockedResult
     Fail("DeletePaths reported success for a file locked without delete sharing")
 try FileDelete(lockedPath)
 
+; 11) The confirmation dialog is what stands between Shift+D and the actual
+;     deletion, so its default focus is part of the feature: Space has to mean
+;     "delete", not "cancel". Show the real dialog, read the focused control,
+;     and press Space the way the user would.
+deleteProbe := Map("focused", "", "order", "", "attempts", 0)
+SetTimer(ProbeDeleteDialog, 100)
+confirmedBySpace := FileDeleter._ConfirmPaths(["C:\temp\one.txt", "C:\temp\two.txt"])
+SetTimer(ProbeDeleteDialog, 0)
+
+if !confirmedBySpace
+    Fail("Space on the delete dialog did not confirm the deletion")
+if deleteProbe["focused"] != "FILE_DELETE_CONFIRM"
+    Fail("the delete dialog focused '" deleteProbe["focused"] "' instead of the confirm button")
+if deleteProbe["order"] != "GUI_CANCEL | FILE_DELETE_CONFIRM"
+    Fail("unexpected delete dialog button order: " deleteProbe["order"])
+
 FileAppend("PASS: permanent delete, flags, and COM enumeration checks succeeded`n", "*")
 ExitApp(0)
+
+; Find the dialog, record which control owns the focus and the left-to-right
+; button order, then accept it with Space.
+ProbeDeleteDialog() {
+    global deleteProbe
+
+    dialogHwnd := WinExist("GUI_FILE_DELETE_TITLE")
+    if !dialogHwnd {
+        if (++deleteProbe["attempts"] > 50)
+            SetTimer(ProbeDeleteDialog, 0)
+        return
+    }
+
+    SetTimer(ProbeDeleteDialog, 0)
+    WinActivate("ahk_id " dialogHwnd)
+    Sleep(200)
+
+    focused := 0
+    try focused := ControlGetFocus("ahk_id " dialogHwnd)
+    focusedHwnd := 0
+    try {
+        focusedHwnd := IsInteger(focused)
+            ? Integer(focused)
+            : ControlGetHwnd(String(focused), "ahk_id " dialogHwnd)
+    }
+    ; ControlGetFocus is unreliable while another thread owns the foreground, so
+    ; fall back to GetFocus: the dialog lives in this script's own thread, and the
+    ; timer shares that thread, so it reports the focused child directly.
+    if !focusedHwnd
+        try focusedHwnd := DllCall("GetFocus", "Ptr")
+    if focusedHwnd && DllCall("GetAncestor", "Ptr", focusedHwnd, "UInt", 2, "Ptr") != dialogHwnd
+        focusedHwnd := 0
+    if focusedHwnd {
+        ; Not named "buffer": AutoHotkey variable names are case-insensitive, so a
+        ; local of that name would shadow the Buffer class used right below.
+        textBuf := Buffer(512, 0)
+        DllCall("GetWindowTextW", "Ptr", focusedHwnd, "Ptr", textBuf, "Int", 256, "Int")
+        deleteProbe["focused"] := StrGet(textBuf, "UTF-16")
+    }
+
+    buttons := []
+    for control in WinGetControls("ahk_id " dialogHwnd) {
+        try classNN := ControlGetClassNN(control, "ahk_id " dialogHwnd)
+        catch
+            continue
+        if SubStr(classNN, 1, 6) != "Button"
+            continue
+        rect := Buffer(16, 0)
+        DllCall("GetWindowRect", "Ptr", ControlGetHwnd(control, "ahk_id " dialogHwnd), "Ptr", rect, "Int")
+        buttons.Push(Map(
+            "x", NumGet(rect, 0, "Int"),
+            "text", ControlGetText(control, "ahk_id " dialogHwnd)
+        ))
+    }
+    if buttons.Length > 1 {
+        Loop buttons.Length - 1 {
+            Loop buttons.Length - A_Index {
+                if buttons[A_Index]["x"] > buttons[A_Index + 1]["x"] {
+                    swap := buttons[A_Index]
+                    buttons[A_Index] := buttons[A_Index + 1]
+                    buttons[A_Index + 1] := swap
+                }
+            }
+        }
+    }
+    if buttons.Length {
+        order := ""
+        for button in buttons
+            order .= (order == "" ? "" : " | ") button["text"]
+        deleteProbe["order"] := order
+    }
+
+    Send("{Space}")
+}
