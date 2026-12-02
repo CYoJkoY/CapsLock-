@@ -5,8 +5,32 @@
 ; enumerating a shell collection the way GetSelectedFiles does, the actual
 ; IFileOperation delete path, and the flags that keep items out of the
 ; Recycle Bin. Only files this script creates are ever deleted.
+; Real labels from lang.csv: the dialog draws whatever the shipped catalogue
+; says, so the test asserts against those strings instead of stub keys.
+global _langCsvCache := Map()
+
 Lang(key, default := "", params*) {
-    return default != "" ? default : key
+    global _langCsvCache
+    if !_langCsvCache.Has(key) {
+        value := ""
+        try {
+            for line in StrSplit(FileRead(A_ScriptDir "\..\lang.csv", "UTF-8"), "`n", "`r") {
+                if SubStr(line, 1, StrLen(key) + 1) != key ","
+                    continue
+                fields := StrSplit(line, ",")
+                value := fields.Length >= 2 ? fields[2] : ""
+                break
+            }
+        } catch {
+        }
+        _langCsvCache[key] := value
+    }
+    value := _langCsvCache[key]
+    if (value == "")
+        value := default != "" ? default : key
+    for index, param in params
+        value := StrReplace(value, "{" index "}", String(param))
+    return value
 }
 
 ShowToolTip(*) {
@@ -16,11 +40,6 @@ ShowToolTip(*) {
 ; smoke test provides the same lookup without pulling in the whole app.
 class AppState {
     static TextInputControls := ["Edit", "RichEdit", "RichEdit20W", "Scintilla"]
-}
-
-class Theme {
-    static Text := "EDEAE2"
-    static Control := "25272D"
 }
 
 IsTextInputControlClass(controlClass) {
@@ -33,28 +52,38 @@ IsTextInputControlClass(controlClass) {
     return false
 }
 
-class ThemeHelper {
-    static StyleGui(*) {
-    }
-
-    static AddTitle(gui, text, width := 0) {
-        return gui.Add("Text", "", text)
-    }
-
-    static AddButton(gui, options, text, style := "") {
-        return gui.Add("Button", options, text)
-    }
-
-    static ApplyWindowTheme(*) {
-    }
-
-    static _SetWindowTheme(*) {
-    }
-
-    static ThemeClass(name) {
-        return name
+; Theme.ahk names these collaborators in refresh paths the test never calls, but
+; #Warn flags the references, so they need to exist.
+class ConfigManager {
+    static Save() {
     }
 }
+
+class CustomMenu {
+    static Hide() {
+    }
+}
+
+class OSD {
+    static DestroyOSD(*) {
+    }
+}
+
+class PinIndicator {
+    static RefreshTheme() {
+    }
+}
+
+class SettingsGui {
+    static IsOpen() {
+        return false
+    }
+}
+
+; The real theme and its owner-draw buttons (StyleButton sets BS_OWNERDRAW), so
+; the dialog under test renders and focuses exactly like the shipped one.
+#Include "..\UI\Theme.ahk"
+#Include "..\UI\ThemeHelper.ahk"
 
 #Include "..\Core\FileDeleter.ahk"
 
@@ -200,27 +229,132 @@ try FileDelete(lockedPath)
 ;     deletion, so its default focus is part of the feature: Space has to mean
 ;     "delete", not "cancel". Show the real dialog, read the focused control,
 ;     and press Space the way the user would.
-deleteProbe := Map("focused", "", "order", "", "attempts", 0)
+deleteProbe := Map(
+    "attempts", 0,
+    "order", "",
+    "confirmHwnd", 0,
+    "defaultHwnd", 0,
+    "focused", "",
+    "focusedHwnd", 0
+)
+; The catalogue must really carry both labels; if it did not, the dialog would
+; fall back to raw keys and these assertions would compare nonsense. Resolve them
+; before the probe runs, because the probe identifies the dialog by its buttons.
+confirmLabel := Lang("FILE_DELETE_CONFIRM")
+cancelLabel := Lang("GUI_CANCEL")
+if confirmLabel == "FILE_DELETE_CONFIRM"
+    Fail("lang.csv has no FILE_DELETE_CONFIRM row")
+if cancelLabel == "GUI_CANCEL"
+    Fail("lang.csv has no GUI_CANCEL row")
+
 SetTimer(ProbeDeleteDialog, 100)
 confirmedBySpace := FileDeleter._ConfirmPaths(["C:\temp\one.txt", "C:\temp\two.txt"])
 SetTimer(ProbeDeleteDialog, 0)
 
 if !confirmedBySpace
     Fail("Space on the delete dialog did not confirm the deletion")
-if deleteProbe["focused"] != "FILE_DELETE_CONFIRM"
-    Fail("the delete dialog focused '" deleteProbe["focused"] "' instead of the confirm button")
-if deleteProbe["order"] != "GUI_CANCEL | FILE_DELETE_CONFIRM"
-    Fail("unexpected delete dialog button order: " deleteProbe["order"])
+
+; Left to right: cancel, then the confirm button - the swap that was requested.
+; These are owner-drawn buttons, so their caption is the window text and
+; ControlGetText returns an empty string for them.
+if deleteProbe["order"] != cancelLabel " | " confirmLabel
+    Fail("unexpected delete dialog button order: '" deleteProbe["order"] "', expected '" cancelLabel " | " confirmLabel "'")
+
+; Space goes to the dialog's default push button, so that button has to be the
+; confirm button, i.e. the right-hand one after the swap.
+if !deleteProbe["defaultHwnd"]
+    Fail("the delete dialog has no default button, so Space would not confirm")
+if deleteProbe["defaultHwnd"] != deleteProbe["confirmHwnd"]
+    Fail("the delete dialog's default push button is not the confirm button")
+
+; Windows only reports focus once it activates the dialog; when it does, focus
+; must already sit on the confirm button.
+if deleteProbe["focusedHwnd"] && deleteProbe["focusedHwnd"] != deleteProbe["confirmHwnd"]
+    Fail("the delete dialog focused '" deleteProbe["focused"] "' instead of '" confirmLabel "'")
 
 FileAppend("PASS: permanent delete, flags, and COM enumeration checks succeeded`n", "*")
+FileAppend("PASS: delete dialog buttons left to right: '" deleteProbe["order"]
+    . "'; default push button is the confirm button; focus: "
+    . (deleteProbe["focusedHwnd"] ? deleteProbe["focused"] : "not reported by this desktop session")
+    . "`n", "*")
 ExitApp(0)
 
-; Find the dialog, record which control owns the focus and the left-to-right
-; button order, then accept it with Space.
+WindowTextOf(hwnd) {
+    textBuf := Buffer(512, 0)
+    DllCall("GetWindowTextW", "Ptr", hwnd, "Ptr", textBuf, "Int", 256, "Int")
+    return StrGet(textBuf, "UTF-16")
+}
+
+ClassNameOf(hwnd) {
+    classBuf := Buffer(64, 0)
+    DllCall("GetClassNameW", "Ptr", hwnd, "Ptr", classBuf, "Int", 32, "Int")
+    return StrGet(classBuf, "UTF-16")
+}
+
+; Focus of a window that belongs to this process, whoever owns the foreground.
+; GUITHREADINFO is cbSize, flags, hwndActive, hwndFocus, ...
+FocusedChildOf(hwnd) {
+    threadId := DllCall("GetWindowThreadProcessId", "Ptr", hwnd, "Ptr", 0, "UInt")
+    info := Buffer(72, 0)
+    NumPut("UInt", 72, info, 0)
+    if !DllCall("GetGUIThreadInfo", "UInt", threadId, "Ptr", info)
+        return 0
+    return NumGet(info, 8 + A_PtrSize, "Ptr")
+}
+
+; Every Button in the dialog, ordered left to right.
+DialogButtons(dialogHwnd) {
+    found := []
+    for control in WinGetControls("ahk_id " dialogHwnd) {
+        controlHwnd := 0
+        try controlHwnd := ControlGetHwnd(control, "ahk_id " dialogHwnd)
+        if !controlHwnd || ClassNameOf(controlHwnd) != "Button"
+            continue
+        rect := Buffer(16, 0)
+        DllCall("GetWindowRect", "Ptr", controlHwnd, "Ptr", rect, "Int")
+        found.Push(Map(
+            "hwnd", controlHwnd,
+            "x", NumGet(rect, 0, "Int"),
+            "text", WindowTextOf(controlHwnd)
+        ))
+    }
+    Loop found.Length - 1 {
+        Loop found.Length - A_Index {
+            if found[A_Index]["x"] > found[A_Index + 1]["x"] {
+                swap := found[A_Index]
+                found[A_Index] := found[A_Index + 1]
+                found[A_Index + 1] := swap
+            }
+        }
+    }
+    return found
+}
+
+; The dialog title is localised, so it cannot be used as a handle. Find the
+; confirmation window of this very process instead: it is the AutoHotkey GUI
+; that carries the confirm button.
+FindDeleteDialog() {
+    global confirmLabel
+    thisProcess := DllCall("GetCurrentProcessId", "UInt")
+    for hwnd in WinGetList("ahk_class AutoHotkeyGUI") {
+        if (WinGetPID("ahk_id " hwnd) != thisProcess)
+            continue
+        for control in WinGetControls("ahk_id " hwnd) {
+            controlHwnd := 0
+            try controlHwnd := ControlGetHwnd(control, "ahk_id " hwnd)
+            if controlHwnd && WindowTextOf(controlHwnd) == confirmLabel
+                return hwnd
+        }
+    }
+    return 0
+}
+
+; Find the dialog, record the default button, the focus and the left-to-right
+; button order, then accept it with Space the way the user would.
 ProbeDeleteDialog() {
     global deleteProbe
 
-    dialogHwnd := WinExist("GUI_FILE_DELETE_TITLE")
+    dialogHwnd := FindDeleteDialog()
     if !dialogHwnd {
         if (++deleteProbe["attempts"] > 50)
             SetTimer(ProbeDeleteDialog, 0)
@@ -229,62 +363,33 @@ ProbeDeleteDialog() {
 
     SetTimer(ProbeDeleteDialog, 0)
     WinActivate("ahk_id " dialogHwnd)
-    Sleep(200)
-
-    focused := 0
-    try focused := ControlGetFocus("ahk_id " dialogHwnd)
-    focusedHwnd := 0
-    try {
-        focusedHwnd := IsInteger(focused)
-            ? Integer(focused)
-            : ControlGetHwnd(String(focused), "ahk_id " dialogHwnd)
-    }
-    ; ControlGetFocus is unreliable while another thread owns the foreground, so
-    ; fall back to GetFocus: the dialog lives in this script's own thread, and the
-    ; timer shares that thread, so it reports the focused child directly.
-    if !focusedHwnd
-        try focusedHwnd := DllCall("GetFocus", "Ptr")
-    if focusedHwnd && DllCall("GetAncestor", "Ptr", focusedHwnd, "UInt", 2, "Ptr") != dialogHwnd
-        focusedHwnd := 0
-    if focusedHwnd {
-        ; Not named "buffer": AutoHotkey variable names are case-insensitive, so a
-        ; local of that name would shadow the Buffer class used right below.
-        textBuf := Buffer(512, 0)
-        DllCall("GetWindowTextW", "Ptr", focusedHwnd, "Ptr", textBuf, "Int", 256, "Int")
-        deleteProbe["focused"] := StrGet(textBuf, "UTF-16")
-    }
 
     buttons := []
-    for control in WinGetControls("ahk_id " dialogHwnd) {
-        try classNN := ControlGetClassNN(control, "ahk_id " dialogHwnd)
-        catch
-            continue
-        if SubStr(classNN, 1, 6) != "Button"
-            continue
-        rect := Buffer(16, 0)
-        DllCall("GetWindowRect", "Ptr", ControlGetHwnd(control, "ahk_id " dialogHwnd), "Ptr", rect, "Int")
-        buttons.Push(Map(
-            "x", NumGet(rect, 0, "Int"),
-            "text", ControlGetText(control, "ahk_id " dialogHwnd)
-        ))
+    focusedHwnd := 0
+    loop 20 {
+        buttons := DialogButtons(dialogHwnd)
+        focusedHwnd := FocusedChildOf(dialogHwnd)
+        if (focusedHwnd && buttons.Length >= 2)
+            break
+        Sleep(50)
     }
-    if buttons.Length > 1 {
-        Loop buttons.Length - 1 {
-            Loop buttons.Length - A_Index {
-                if buttons[A_Index]["x"] > buttons[A_Index + 1]["x"] {
-                    swap := buttons[A_Index]
-                    buttons[A_Index] := buttons[A_Index + 1]
-                    buttons[A_Index + 1] := swap
-                }
-            }
-        }
-    }
+    deleteProbe["focusedHwnd"] := focusedHwnd
+    if focusedHwnd
+        deleteProbe["focused"] := WindowTextOf(focusedHwnd)
+
     if buttons.Length {
         order := ""
         for button in buttons
             order .= (order == "" ? "" : " | ") button["text"]
         deleteProbe["order"] := order
+        deleteProbe["confirmHwnd"] := buttons[buttons.Length]["hwnd"]
     }
+
+    ; DM_GETDEFID describes the default push button: LOWORD is the control id and
+    ; a HIWORD of 0x534B (DC_HASDEFID) means one is set.
+    response := DllCall("SendMessage", "Ptr", dialogHwnd, "UInt", 0x0400, "Ptr", 0, "Ptr", 0, "Ptr")
+    if (((response >> 16) & 0xFFFF) == 0x534B)
+        deleteProbe["defaultHwnd"] := DllCall("GetDlgItem", "Ptr", dialogHwnd, "Int", (response & 0xFFFF), "Ptr")
 
     Send("{Space}")
 }
