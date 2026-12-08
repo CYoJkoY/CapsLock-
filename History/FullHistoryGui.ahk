@@ -23,23 +23,29 @@ ShowFullHistoryGui(ItemName?, ItemPos?, MyMenu?) {
     myGui.OnEvent("Size", ResizeFullHistoryGui)
 
     margin := 16
-    titleAreaH := 56
     separatorH := 2
     searchAreaH := 34
     gap := 10
 
-    titleY := margin
-    sep1Y := titleY + titleAreaH
-    searchY := sep1Y + separatorH + gap
-    lvY := searchY + searchAreaH + gap
+    titleCtrl := ThemeHelper.AddTitle(myGui, Lang("GUI_FULL_TITLE"), 640)
+    titleCtrl.Move(margin, margin)
+    titleCtrl.GetPos(, &titleY, , &titleH)
 
-    ThemeHelper.AddTitle(myGui, Lang("GUI_FULL_TITLE"), 640)
-    ThemeHelper.AddSubtitle(
+    subtitleCtrl := ThemeHelper.AddSubtitle(
         myGui,
         Lang("GUI_FULL_SUBTITLE", "", Lang("GUI_FULL_SUBTITLE_0")),
         640
     )
-    ThemeHelper.AddSeparator(myGui, 640)
+    subtitleCtrl.Move(margin, titleY + titleH + 4)
+    subtitleCtrl.GetPos(, &subtitleY, , &subtitleH)
+
+    sep1Y := subtitleY + subtitleH + gap
+    separatorCtrl := ThemeHelper.AddSeparator(myGui, 640)
+    separatorCtrl.Move(margin, sep1Y)
+
+    searchY := sep1Y + separatorH + gap
+    myGui.SearchY := searchY
+    lvY := searchY + searchAreaH + gap
 
     myGui.SetFont("s10 c" Theme.TextMuted, ThemeHelper.ReadingStack())
     searchIcon := myGui.Add("Text", "x" margin " y" searchY, "")
@@ -236,7 +242,6 @@ ResizeFullHistoryGui(guiObj, minmax, width, height) {
         return
 
     margin := 16
-    titleAreaH := 56
     separatorH := 2
     searchAreaH := 34
     btnAreaH := 40
@@ -244,7 +249,10 @@ ResizeFullHistoryGui(guiObj, minmax, width, height) {
     statusH := 24
     gap := 10
 
-    searchY := margin + titleAreaH + separatorH + gap
+    if !guiObj.HasProp("SearchY")
+        return
+
+    searchY := guiObj.SearchY
     if guiObj.HasProp("SearchIcon")
         try guiObj.SearchIcon.Move(margin, searchY)
     if guiObj.HasProp("SearchBox")

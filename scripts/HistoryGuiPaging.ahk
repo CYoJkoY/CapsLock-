@@ -6,6 +6,16 @@
 #Include "..\Config\Globals.ahk"
 #Include "..\History\HistoryQueries.ahk"
 
+layoutSource := FileRead(A_ScriptDir "\..\History\FullHistoryGui.ahk", "UTF-8")
+if (
+    !InStr(layoutSource, "subtitleCtrl.GetPos(, &subtitleY, , &subtitleH)")
+    || !InStr(layoutSource, "myGui.SearchY := searchY")
+    || InStr(layoutSource, "titleAreaH := 56")
+) {
+    FileAppend("FAIL: full-history search layout no longer follows the measured subtitle position`n", "*")
+    ExitApp(1)
+}
+
 AppState.History := []
 Loop 120 {
     entryText := "Test Entry " A_Index
