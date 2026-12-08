@@ -124,13 +124,6 @@ class HotkeyReference {
             },
 
             ; Document conversion
-            {
-                cat: "CHEAT_CAT_DOCUMENTS",
-                keys: HotkeyRegistry.GetDisplayKey("pandoc"),
-                desc: "CHEAT_ACT_PANDOC",
-                action: ((*) => ConvertWithPandoc())
-            },
-
             ; Quick Phrase
             {
                 cat: "CHEAT_CAT_CLIPBOARD",
@@ -141,12 +134,6 @@ class HotkeyReference {
             },
 
             ; File tools
-            {
-                cat: "CHEAT_CAT_FILES",
-                keys: HotkeyRegistry.GetDisplayKey("tempFolder"),
-                desc: "CHEAT_ACT_TEMP",
-                action: ((*) => OpenTempFolder())
-            },
             {
                 cat: "CHEAT_CAT_FILES",
                 keys: HotkeyRegistry.GetDisplayKey("fileDelete"),
@@ -175,39 +162,27 @@ class HotkeyReference {
             },
             {
                 cat: "CHEAT_CAT_WINDOW",
-                keys: HotkeyRegistry.GetDisplayKeys(["maximize", "maximize8", "maximizeNum8"]),
+                keys: HotkeyRegistry.GetDisplayKey("maximize"),
                 desc: "CHEAT_ACT_MAXIMIZE",
                 action: ""
             },
             {
                 cat: "CHEAT_CAT_WINDOW",
-                keys: HotkeyRegistry.GetDisplayKeys(["minimize", "minimize2", "minimizeNum2"]),
+                keys: HotkeyRegistry.GetDisplayKey("minimize"),
                 desc: "CHEAT_ACT_MINIMIZE",
                 action: ""
             },
             {
                 cat: "CHEAT_CAT_WINDOW",
-                keys: HotkeyRegistry.GetDisplayKeys(["fullscreen", "fullscreen8", "fullscreenNum8"]),
+                keys: HotkeyRegistry.GetDisplayKey("fullscreen"),
                 desc: "CHEAT_ACT_BORDERLESS",
                 action: ((*) => WindowFullScreen.Toggle())
             },
             {
                 cat: "CHEAT_CAT_WINDOW",
-                keys: HotkeyRegistry.GetDisplayKeys(["hideTray", "hideTray2", "hideTrayNum2"]),
+                keys: HotkeyRegistry.GetDisplayKey("hideTray"),
                 desc: "CHEAT_ACT_HIDE_TRAY",
                 action: ((*) => TrayHider.HideActive())
-            },
-            {
-                cat: "CHEAT_CAT_WINDOW",
-                keys: HotkeyRegistry.GetDisplayKeys(["opacityIncrease", "opacityDecrease"]),
-                desc: "CHEAT_ACT_OPACITY",
-                action: ""
-            },
-            {
-                cat: "CHEAT_CAT_WINDOW",
-                keys: HotkeyRegistry.GetDisplayKey("ghost"),
-                desc: "CHEAT_ACT_GHOST",
-                action: ""
             },
             {
                 cat: "CHEAT_CAT_WINDOW",
@@ -273,19 +248,6 @@ class HotkeyReference {
             },
 
             ; Visual effects
-            {
-                cat: "CHEAT_CAT_VISUAL",
-                keys: HotkeyRegistry.GetDisplayKey("spotlight"),
-                desc: "CHEAT_ACT_SPOTLIGHT",
-                action: ((*) => Spotlight.Toggle())
-            },
-            {
-                cat: "CHEAT_CAT_VISUAL",
-                keys: HotkeyRegistry.GetDisplayKey("zoom"),
-                desc: "CHEAT_ACT_ZOOM",
-                action: ((*) => Zoom.Toggle())
-            },
-
             ; Browser tabs
             {
                 cat: "CHEAT_CAT_TABS",
@@ -297,7 +259,7 @@ class HotkeyReference {
             ; Help and settings
             {
                 cat: "CHEAT_CAT_HELP",
-                keys: HotkeyRegistry.GetDisplayKeys(["cheatsheet", "cheatsheetF1"]),
+                keys: HotkeyRegistry.GetDisplayKey("cheatsheet"),
                 desc: "CHEAT_ACT_CHEATSHEET",
                 action: ""
             },
@@ -313,13 +275,6 @@ class HotkeyReference {
                 desc: "CHEAT_ACT_SETTINGS",
                 action: ((*) => SettingsGui.Show())
             },
-            {
-                cat: "CHEAT_CAT_FILES",
-                keys: HotkeyRegistry.GetDisplayKey("imageTools"),
-                desc: "CHEAT_ACT_IMAGE_TOOLS",
-                descDefault: "Open ImageMagick image tools",
-                action: ((*) => ImageToolsGui.Toggle())
-            }
         ]
     }
 }

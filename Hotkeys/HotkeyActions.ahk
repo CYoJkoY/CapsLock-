@@ -62,17 +62,17 @@ ChangeCaseOfLastCopy() {
         SetCapsLockState("AlwaysOn")
 }
 
-; --- CapsLock + W / 8 / Num8 and CapsLock + S / 2 / Num2 ------------------
+; --- CapsLock + W and CapsLock + S ----------------------------------------
 ;
 ; These are plain, unmodified bindings ("w", "8", ...), so they fire only for
 ; the bare CapsLock chord. Ctrl / Alt / Win combinations are not part of the
 ; layer and reach the active window natively (Ctrl + S saves, Ctrl + W closes a
 ; tab) without any forwarding.
 ;
-;   CapsLock + W / 8 / Num8             maximize / restore
-;   CapsLock + Shift + W / 8 / Num8     borderless fullscreen
-;   CapsLock + S / 2 / Num2             minimize
-;   CapsLock + Shift + S / 2 / Num2     hide to tray
+;   CapsLock + W             maximize / restore
+;   CapsLock + Shift + W     borderless fullscreen
+;   CapsLock + S             minimize
+;   CapsLock + Shift + S     hide to tray
 
 AdjustOpacityShortcut(id, amount) {
     AdjustOpacity(amount)
