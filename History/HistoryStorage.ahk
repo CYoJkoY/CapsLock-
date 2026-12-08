@@ -5,6 +5,11 @@ class HistoryManager {
     static saveTimer := ""
     static revision := 0
     static MAGIC := "CLH2"
+    static SaveDelay := 3000
+    static RetryDelays := [3000, 10000, 30000]
+    static saveFailures := 0
+    static lastSaveError := ""
+    static saving := false
 
     static Replaced() {
         this.revision++
@@ -54,58 +59,93 @@ class HistoryManager {
     }
 
     static ScheduleSave() {
-        if this.saveTimer
-            SetTimer(this.saveTimer, 0)
-
         this.savePending := true
-        this.saveTimer := ObjBindMethod(this, "DoSave")
-
-        SetTimer(this.saveTimer, -3000)
+        this.saveFailures := 0
+        this._ScheduleAttempt(this.SaveDelay)
     }
 
     static DoSave() {
-        if !this.savePending
-            return
+        if !this.savePending || this.saving
+            return false
 
-        this.savePending := false
-
+        this._CancelSaveTimer()
+        this.saving := true
+        savedRevision := this.revision
         targetPath := AppState.HistoryFile
         tmpPath := targetPath ".tmp"
-
-        SplitPath(targetPath, , &dir)
-        if (dir != "" && !DirExist(dir)) {
-            try DirCreate(dir)
-            catch
-                return
+        try {
+            this._WriteHistory(targetPath)
+        } catch as err {
+            try FileDelete(tmpPath)
+            this._SaveFailed(targetPath, err)
+            return false
+        } finally {
+            this.saving := false
         }
 
+        this.saveFailures := 0
+        this.lastSaveError := ""
+        this.savePending := this.revision != savedRevision
+        if this.savePending
+            this._ScheduleAttempt(this.SaveDelay)
+        return true
+    }
+
+    static _WriteHistory(targetPath) {
+        SplitPath(targetPath, , &dir)
+        stage := "create directory"
         history := ""
         try {
-            history := FileOpen(tmpPath, "w", "CP0")
-        } catch {
-            history := ""
-        }
-
-        if !IsObject(history)
-            return
-
-        try {
+            if dir != "" && !DirExist(dir)
+                DirCreate(dir)
+            stage := "serialize and encrypt"
             payload := this._BuildPayload()
             encrypted := DPAPI.Protect(payload)
             magic := Buffer(4, 0)
             StrPut(this.MAGIC, magic.Ptr, 4, "CP0")
-            history.RawWrite(magic, magic.Size)
-            history.RawWrite(encrypted, encrypted.Size)
+            stage := "open temporary file"
+            history := FileOpen(targetPath ".tmp", "w", "CP0")
+            if !IsObject(history)
+                throw Error("FileOpen returned no handle")
+            stage := "write temporary file"
+            if history.RawWrite(magic, magic.Size) != magic.Size
+                || history.RawWrite(encrypted, encrypted.Size) != encrypted.Size
+                throw Error("Incomplete history write")
+            if !DllCall("Kernel32\FlushFileBuffers", "Ptr", history.Handle, "Int")
+                throw OSError()
             history.Close()
-        } catch {
-            try history.Close()
-            try FileDelete(tmpPath)
+            history := ""
+            stage := "replace history file"
+            FileMove(targetPath ".tmp", targetPath, true)
+        } catch as err {
+            throw Error(stage ": " err.Message)
+        } finally {
+            if IsObject(history)
+                history.Close()
         }
+    }
 
-        try {
-            FileMove(tmpPath, targetPath, true)
-        } catch {
-        }
+    static _SaveFailed(targetPath, err) {
+        this.savePending := true
+        this.saveFailures++
+        this.lastSaveError := err.Message
+        retrying := this.saveFailures <= this.RetryDelays.Length
+        Logger.Error("History save failed (" this.saveFailures "): " targetPath
+            " | " this.lastSaveError " | " (retrying ? "retry scheduled" : "retry limit reached; still pending"))
+        if retrying
+            this._ScheduleAttempt(this.RetryDelays[this.saveFailures])
+    }
+
+    static _ScheduleAttempt(delay) {
+        this._CancelSaveTimer()
+        this.saveTimer := ObjBindMethod(this, "DoSave")
+        SetTimer(this.saveTimer, -delay)
+    }
+
+    static _CancelSaveTimer() {
+        if this.saveTimer
+            SetTimer(this.saveTimer, 0)
+        this.saveTimer := ""
     }
 
     static _ReadLegacyPayload(file, firstInt) {
@@ -308,11 +348,10 @@ class HistoryManager {
     }
 
     static ForceSave() {
-        if this.saveTimer
-            SetTimer(this.saveTimer, 0)
-
-        if this.savePending
-            this.DoSave()
+        this._CancelSaveTimer()
+        saved := this.DoSave()
+        this._CancelSaveTimer()
+        return saved
     }
 
     static _FindDuplicate(text) {

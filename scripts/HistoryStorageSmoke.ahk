@@ -8,6 +8,7 @@
 ; written or deleted.
 #Include "..\Config\Globals.ahk"
 #Include "..\Config\Encryption.ahk"
+#Include "..\Utils\Logger.ahk"
 #Include "..\History\HistoryStorage.ahk"
 
 Fail(message) {
@@ -18,6 +19,34 @@ Fail(message) {
 Assert(condition, name) {
     if !condition
         Fail(name)
+}
+
+testDir := EnvGet("CAPSLOCK_HISTORY_TEST_DIR")
+if testDir == ""
+    testDir := A_Temp "\CapsLockHistorySmoke_" DllCall("GetCurrentProcessId")
+DirCreate(testDir)
+OnExit(CleanupStorageSmoke)
+Logger.Init(testDir "\history.log")
+
+CleanupStorageSmoke(*) {
+    global testDir
+    HistoryManager._CancelSaveTimer()
+    for name in ["history.bin.tmp", "history.bin", "legacy.bin", "history.log"] {
+        path := testDir "\" name
+        if DirExist(path) {
+            try DirDelete(path)
+        } else {
+            try FileDelete(path)
+        }
+    }
+    try DirDelete(testDir)
+}
+
+WaitForSaveAttempts(count) {
+    deadline := A_TickCount + 2000
+    while HistoryManager.saveFailures < count && A_TickCount < deadline
+        Sleep(10)
+    Assert(HistoryManager.saveFailures == count, "retry timer did not reach expected attempt count")
 }
 
 ; 1) DPAPI round-trip on a raw buffer.
@@ -43,7 +72,7 @@ Assert(StrGet(magic.Ptr, 4, "CP0") == "CLH2", "magic header bytes are not CLH2")
 
 ; 3) Save then reload a two-item history, including non-ASCII text.
 AppState.MaxHistory := 100
-AppState.HistoryFile := A_Temp "\CapsLockHistorySmoke_" A_TickCount ".bin"
+AppState.HistoryFile := testDir "\history.bin"
 
 AppState.History := [
     Map("time", "2026-01-01 10:00:00", "source", "Unit", "text", "hello world"),
@@ -68,10 +97,56 @@ Assert(AppState.History[2]["text"] == "测试文本 ABC", "reload item2 unicode 
 Assert(AppState.History[2]["source"] == "中文源", "reload item2 unicode source wrong")
 Assert(AppState.History[1]["time"] == "2026-01-01 10:00:00", "reload item1 time wrong")
 
-try FileDelete(AppState.HistoryFile)
+originalBytes := FileRead(AppState.HistoryFile, "RAW")
+HistoryManager.RetryDelays := [10, 20, 30]
+HistoryManager.SaveDelay := 10
+DirCreate(AppState.HistoryFile ".tmp")
+AppState.History[1]["text"] := "not saved yet"
+HistoryManager.revision++
+HistoryManager.savePending := true
+Assert(!HistoryManager.DoSave(), "blocked temporary path should fail")
+Assert(HistoryManager.savePending, "failed save cleared pending state")
+Assert(HistoryManager.saveTimer != "", "failed save did not schedule retry")
+Assert(InStr(HistoryManager.lastSaveError, "open temporary file"), "failure reason lacks failing stage")
+WaitForSaveAttempts(4)
+Assert(HistoryManager.savePending, "retry exhaustion cleared pending state")
+Assert(HistoryManager.saveTimer == "", "retry limit left a timer running")
+Sleep(100)
+Assert(HistoryManager.saveFailures == 4, "save retries are not bounded")
+Assert(FileGetSize(AppState.HistoryFile) == originalBytes.Size, "failed save changed existing history")
+Assert(InStr(FileRead(testDir "\history.log", "UTF-8"), "retry limit reached; still pending"),
+    "retry exhaustion was not logged")
+DirDelete(AppState.HistoryFile ".tmp")
+HistoryManager.ScheduleSave()
+deadline := A_TickCount + 2000
+while HistoryManager.savePending && A_TickCount < deadline
+    Sleep(10)
+Assert(!HistoryManager.savePending, "new change did not recover after retry exhaustion")
+Assert(HistoryManager.lastSaveError == "" && HistoryManager.saveFailures == 0, "success did not reset failure state")
+AppState.History := []
+HistoryManager.Load()
+Assert(AppState.History[1]["text"] == "not saved yet", "recovered save lost pending content")
+
+lockedHistory := FileOpen(AppState.HistoryFile, "r-rwd")
+Assert(IsObject(lockedHistory), "could not lock history for replacement failure")
+HistoryManager.savePending := true
+Assert(!HistoryManager.ForceSave(), "locked target replacement should fail")
+Assert(HistoryManager.savePending && HistoryManager.saveTimer == "", "exit save should retain pending without rearming timer")
+Assert(InStr(HistoryManager.lastSaveError, "replace history file"), "replace failure was not recorded")
+lockedHistory.Close()
+Assert(!FileExist(AppState.HistoryFile ".tmp"), "failed replacement left a temporary file")
+Assert(HistoryManager.ForceSave(), "force save did not recover after target unlock")
+
+AppState.History.Push(Map("text", "invalid payload"))
+HistoryManager.savePending := true
+Assert(!HistoryManager.ForceSave(), "serialization failure should fail")
+Assert(HistoryManager.savePending, "serialization failure lost pending state")
+Assert(InStr(HistoryManager.lastSaveError, "serialize and encrypt"), "serialization failure stage missing")
+AppState.History.Pop()
+Assert(HistoryManager.ForceSave(), "force save did not recover after serialization repair")
 
 ; 4) A legacy XOR file must still load and be migrated to CLH2 on load.
-legacyPath := A_Temp "\CapsLockHistoryLegacy_" A_TickCount ".bin"
+legacyPath := testDir "\legacy.bin"
 
 legacyHandle := FileOpen(legacyPath, "w", "CP0")
 
@@ -119,5 +194,5 @@ Assert(header == "CLH2", "legacy file was not migrated to CLH2 on load")
 
 try FileDelete(legacyPath)
 
-FileAppend("PASS: DPAPI round-trip, CLH2 format, and legacy migration checks succeeded`n", "*")
+FileAppend("PASS: DPAPI, CLH2, migration, bounded retries, failure logging, and save recovery checks succeeded`n", "*")
 ExitApp(0)
