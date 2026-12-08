@@ -11,6 +11,9 @@ class HotkeyRegistry {
         {id: "copyPlain", group: "clipboard", default: "c", labelKey: "HOTKEY_COPY_PLAIN", action: ((*) => CopyAsPlainTextAndAddToHistory())},
         {id: "paste", group: "clipboard", default: "v", labelKey: "HOTKEY_PASTE", action: ((*) => PasteWithCurrentMode())},
         {id: "historyMenu", group: "clipboard", default: "+v", labelKey: "HOTKEY_HISTORY_MENU", action: ((*) => ShowHistoryMenu())},
+        {id: "queueNext", group: "clipboard", default: "^v", labelKey: "HOTKEY_QUEUE_NEXT", action: ((*) => PasteQueue.Next()), queueAction: true},
+        {id: "queueSkip", group: "clipboard", default: "^+v", labelKey: "HOTKEY_QUEUE_SKIP", action: ((*) => PasteQueue.Skip()), queueAction: true},
+        {id: "queueStop", group: "clipboard", default: "^Esc", labelKey: "HOTKEY_QUEUE_STOP", action: ((*) => PasteQueue.Stop()), queueAction: true},
         {id: "changeCase", group: "clipboard", default: "f", labelKey: "HOTKEY_CHANGE_CASE", action: ((*) => ChangeCaseOfLastCopy())},
         {id: "pandoc", group: "tools", default: "p", labelKey: "HOTKEY_PANDOC", action: ((*) => ConvertWithPandoc())},
         {id: "tempFolder", group: "tools", default: "!q", labelKey: "HOTKEY_TEMP_FOLDER", action: ((*) => OpenTempFolder())},
@@ -57,6 +60,7 @@ class HotkeyRegistry {
     static _held := Map()
     static _releaseKeys := Map()
     static _conditions := Map()
+    static _queueHeld := Map()
 
     static Initialize() {
         if this._initialized
@@ -320,11 +324,25 @@ class HotkeyRegistry {
     }
 
     static Run(definition) {
+        if definition.HasProp("queueAction") {
+            this._RunQueueAction(definition)
+            return
+        }
         if definition.HasProp("release") && this._held.Has(definition.id)
             return
         if definition.HasProp("release")
             this._held[definition.id] := RegExReplace(this.GetSuffix(definition.id), "^[\^!+#]+")
         definition.action.Call()
+    }
+
+    static _RunQueueAction(definition) {
+        this._queueHeld[definition.id] := true
+        try {
+            definition.action.Call()
+            KeyWait(RegExReplace(this.GetSuffix(definition.id), "^[\^!+#]+"))
+        } finally {
+            this._queueHeld.Delete(definition.id)
+        }
     }
 
     static ReleaseKey(key) {
@@ -353,6 +371,8 @@ class HotkeyRegistry {
         if HotkeySettingsGui.IsCapturing() || FileDeleter.Busy
             return false
         if !CapsLockShortcutGroupAvailable(definition.group)
+            return false
+        if definition.HasProp("queueAction") && !PasteQueue.IsActive() && !this._queueHeld.Has(definition.id)
             return false
         if definition.HasProp("opacity") && !WindowOpacityHotkeysAvailable()
             return false

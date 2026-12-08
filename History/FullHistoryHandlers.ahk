@@ -24,6 +24,7 @@ OnFullHistoryContextMenu(lv, row, isRightClick, x, y) {
     myMenu := Menu()
     myMenu.Add(Lang("CONTEXT_PASTE_FILE"), (*) => PasteAsMultipleFiles([item]))
     myMenu.Add(Lang("CONTEXT_COPY"), (*) => CopyHistoryEntryToClipboard(item))
+    myMenu.Add(Lang("GUI_FULL_QUEUE"), (*) => QueueSelectedFromFullHistory())
     myMenu.Add(Lang("CONTEXT_PREVIEW"), (*) => ShowPreviewGui(item["text"]))
     myMenu.Add(Lang("CONTEXT_DELETE"), (*) => DeleteFromFullHistory(Integer(realIdx)))
     myMenu.Show(x, y)
@@ -171,6 +172,47 @@ DeleteFocusedFullHistoryEntry() {
     }
 
     DeleteFromFullHistory(historyIndex)
+}
+
+GetFullHistoryQueueItems() {
+    myGui := AppState.FullHistoryGui
+    if !IsObject(myGui) || !myGui.HasProp("ListView")
+        return []
+    if myGui.HasProp("lastHistoryRevision") && myGui.lastHistoryRevision != HistoryManager.revision {
+        RefreshFullHistoryList()
+        return []
+    }
+    lv := myGui.ListView
+    items := []
+    row := 0
+    while row := lv.GetNext(row, "Checked")
+        AddFullHistoryQueueRow(items, lv, row)
+    if items.Length > 0
+        return items
+    row := lv.GetNext(0, "Focused")
+    if !row
+        row := lv.GetNext(0, "Selected")
+    if row
+        AddFullHistoryQueueRow(items, lv, row)
+    return items
+}
+
+AddFullHistoryQueueRow(items, lv, row) {
+    indexText := lv.GetText(row, 1)
+    if !(indexText ~= "^\d+$")
+        return
+    index := Integer(indexText)
+    if index >= 1 && index <= AppState.History.Length
+        items.Push(AppState.History[index])
+}
+
+QueueSelectedFromFullHistory() {
+    if !PasteQueue.Start(GetFullHistoryQueueItems())
+        return
+    targetHwnd := AppState.TargetWindow
+    CloseFullHistoryGui(AppState.FullHistoryGui)
+    if targetHwnd && WinExist("ahk_id " targetHwnd) && !WindowIsOwnProcess(targetHwnd)
+        try WinActivate("ahk_id " targetHwnd)
 }
 
 PasteSelectedFromFullHistory() {

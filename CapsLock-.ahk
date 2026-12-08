@@ -70,6 +70,7 @@ FileInstall("lang.csv", A_ScriptDir "\lang.csv", 1)
 #Include "History\HistoryStorage.ahk"
 #Include "History\HistoryMenu.ahk"
 #Include "History\HistoryPaste.ahk"
+#Include "History\PasteQueue.ahk"
 #Include "History\HistoryDelete.ahk"
 #Include "History\HistoryQueries.ahk"
 #Include "History\FullHistoryGui.ahk"

@@ -10,6 +10,17 @@ class AppState {
     static QuickPhraseEnabled := true
 }
 
+class PasteQueue {
+    static Active := false
+    static IsActive() => this.Active
+    static Next(*) {
+    }
+    static Skip(*) {
+    }
+    static Stop(*) {
+    }
+}
+
 class ConfigManager {
     static Save(*) {
     }
@@ -168,6 +179,22 @@ Check(condition, message) {
 }
 
 HotkeyRegistry.Initialize()
+
+for id, expected in Map("queueNext", "^v", "queueSkip", "^+v", "queueStop", "^Esc") {
+    Check(HotkeyRegistry.GetSuffix(id) == expected, "queue default is incorrect: " id)
+    definition := HotkeyRegistry.GetDefinition(id)
+    Check(!HotkeyRegistry._IsAvailable(definition), "queue shortcut enabled without queue: " id)
+    PasteQueue.Active := true
+    Check(HotkeyRegistry._IsAvailable(definition), "queue shortcut disabled with queue: " id)
+    PasteQueue.Active := false
+    HotkeyRegistry._queueHeld[id] := true
+    Check(HotkeyRegistry._IsAvailable(definition), "last queue action must consume repeats until key-up: " id)
+    HotkeyRegistry._queueHeld.Delete(id)
+}
+Check(HotkeyRegistry.SetSuffix("queueNext", "^b"), "queue hotkey should support rebinding")
+Check(HotkeyRegistry.GetDisplayKey("queueNext") == "CapsLock + Ctrl + B", "queue display ignored custom binding")
+Check(!HotkeyRegistry.SetSuffix("queueSkip", "^b"), "queue hotkey conflict was accepted")
+HotkeyRegistry.ResetDefaults()
 
 ; Defaults are displayed with the fixed CapsLock prefix.
 Check(HotkeyRegistry.GetDisplayKey("fileDelete") == "CapsLock + Shift + D",

@@ -32,7 +32,7 @@ class OSD {
 
         ; A hairline frame and a short status rail: the glyph carries the
         ; state and the rail is a pigment mark, not a solid color block.
-        myOSD.Add("Text", "x0 y14 w2 h40 Background" accentColor)
+        rail := myOSD.Add("Text", "x0 y14 w2 h40 Background" accentColor)
 
         myOSD.SetFont("s13 c" accentColor, ThemeHelper.SerifStack())
         glyphCtrl := myOSD.Add("Text", "x14 y18 w24 h24 Center Background" Theme.Surface, glyph)
@@ -41,9 +41,12 @@ class OSD {
         myOSD.SetFont("s10 c" Theme.Text, ThemeHelper.ReadingStack())
         body := myOSD.Add("Text", "x44 y15 Background" Theme.Surface, text)
         ThemeHelper.MarkSurface(body, Theme.Text, Theme.Surface)
+        body.GetPos(, &bodyY, , &bodyHeight)
+        metaY := Max(39, bodyY + bodyHeight + 6)
+        rail.Move(, , , metaY + 15 - 14)
 
         myOSD.SetFont("s8 c" Theme.TextMuted, ThemeHelper.MonoStack())
-        meta := myOSD.Add("Text", "x44 y39 Background" Theme.Surface, "CapsLock-   " FormatTime(, "HH:mm:ss"))
+        meta := myOSD.Add("Text", "x44 y" metaY " Background" Theme.Surface, "CapsLock-   " FormatTime(, "HH:mm:ss"))
         ThemeHelper.MarkSurface(meta, Theme.TextMuted, Theme.Surface)
 
         myOSD.Show("Hide")

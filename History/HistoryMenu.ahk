@@ -44,6 +44,13 @@ ShowHistoryMenu(isReturning := false) {
         })
     }
 
+    menuItems.Push({label: "", callback: "", isSep: true})
+    menuItems.Push({
+        label: Lang("HISTORY_MENU_QUEUE"),
+        callback: CreateShowFullHistoryCallback(),
+        isSep: false
+    })
+
     ; --- Accurate height pre-calculation ---
     ; These values MUST match CustomMenu.itemH, CustomMenu.sepH, CustomMenu.topPad.
     ; If you change those constants in CustomMenu.ahk, update these as well.

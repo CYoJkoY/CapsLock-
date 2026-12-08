@@ -88,6 +88,10 @@ ShowFullHistoryGui(ItemName?, ItemPos?, MyMenu?) {
     btnPasteText.OnEvent("Click", (*) => PasteSelectedFromFullHistoryText())
     myGui.btnPasteText := btnPasteText
 
+    btnQueue := ThemeHelper.AddButton(myGui, "x+8 yp w140", Lang("GUI_FULL_QUEUE"))
+    btnQueue.OnEvent("Click", (*) => QueueSelectedFromFullHistory())
+    myGui.btnQueue := btnQueue
+
     btnClose := ThemeHelper.AddButton(myGui, "x+8 yp w80", Lang("GUI_FULL_CLOSE"))
     btnClose.OnEvent("Click", (*) => CloseFullHistoryGui(myGui))
     myGui.btnClose := btnClose
@@ -267,17 +271,20 @@ ResizeFullHistoryGui(guiObj, minmax, width, height) {
     btnY := lvY + lvH + gap
     btnPaste := guiObj.btnPaste
     btnPasteText := guiObj.btnPasteText
+    btnQueue := guiObj.btnQueue
     btnClose := guiObj.btnClose
-    if IsObject(btnPaste) && IsObject(btnPasteText) && IsObject(btnClose) {
+    if IsObject(btnPaste) && IsObject(btnPasteText) && IsObject(btnQueue) && IsObject(btnClose) {
         btnPaste.GetPos(, , &w1)
         btnPasteText.GetPos(, , &w2)
         btnClose.GetPos(, , &w3)
+        btnQueue.GetPos(, , &queueWidth)
         spacing := 8
-        totalBtnWidth := w1 + w2 + w3 + spacing * 2
+        totalBtnWidth := w1 + w2 + queueWidth + w3 + spacing * 3
         startX := width - totalBtnWidth - margin
         btnPaste.Move(startX, btnY)
         btnPasteText.Move(startX + w1 + spacing, btnY)
-        btnClose.Move(startX + w1 + spacing + w2 + spacing, btnY)
+        btnQueue.Move(startX + w1 + spacing + w2 + spacing, btnY)
+        btnClose.Move(startX + w1 + w2 + queueWidth + spacing * 3, btnY)
     }
 
     toolY := btnY + btnAreaH + gap

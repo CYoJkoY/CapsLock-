@@ -98,6 +98,30 @@ class HotkeyReference {
                 desc: "CHEAT_ACT_CASE",
                 action: ((*) => ChangeCaseOfLastCopy())
             },
+            {
+                cat: "CHEAT_CAT_CLIPBOARD",
+                keys: HotkeyRegistry.GetDisplayKey("queueNext"),
+                desc: "HOTKEY_QUEUE_NEXT",
+                action: ((*) => PasteQueue.Next())
+            },
+            {
+                cat: "CHEAT_CAT_CLIPBOARD",
+                keys: HotkeyRegistry.GetDisplayKey("queueSkip"),
+                desc: "HOTKEY_QUEUE_SKIP",
+                action: ((*) => PasteQueue.Skip())
+            },
+            {
+                cat: "CHEAT_CAT_CLIPBOARD",
+                keys: HotkeyRegistry.GetDisplayKey("queueStop"),
+                desc: "HOTKEY_QUEUE_STOP",
+                action: ((*) => PasteQueue.Stop())
+            },
+            {
+                cat: "CHEAT_CAT_CLIPBOARD",
+                keys: "History list: Ctrl + Q",
+                desc: "GUI_FULL_QUEUE",
+                action: ""
+            },
 
             ; Document conversion
             {
