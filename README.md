@@ -84,9 +84,6 @@ Shift shortcuts (`Shift + W` / `Shift + S`) are genuine chords: hold `CapsLock +
 | Window       | `S`                        | Minimize                                                                                                      |
 | Window       | `Shift + W`                | Toggle borderless fullscreen                                                                                  |
 | Window       | `Shift + S`                | Hide the active window to the tray                                                                            |
-| Window       | `Left Button`              | Increase active-window opacity                                                                                |
-| Window       | `Right Button`             | Decrease active-window opacity                                                                                |
-| Window       | `Middle Button`            | Toggle 10% / 100% ghost mode                                                                                  |
 | Window Hole  | `X`                        | Activate Window Hole according to the configured activation mode                                              |
 | Window Hole  | `X`, then `1`              | Temporarily minimize the current focused window and reveal the next layer; repeat while Window Hole is active |
 | Browser tabs | `Q / E`                    | Previous / next browser tab                                                                                   |
