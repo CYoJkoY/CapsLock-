@@ -18,6 +18,9 @@ class CommandPaletteGui {
     static MaxRecentCommands := 5
 
     static Shortcut(id) {
+        definition := HotkeyRegistry.GetDefinition(id)
+        if definition.HasProp("paletteOnly") && !AppState.HotkeyBindings.Has(id)
+            return ""
         return HotkeyRegistry.GetDisplayKey(id)
     }
 
@@ -277,7 +280,7 @@ class CommandPaletteGui {
                 label: Lang("CHEAT_ACT_BORDERLESS"),
                 category: Lang("CHEAT_CAT_WINDOW"),
                 description: Lang("CHEAT_ACT_BORDERLESS"),
-                shortcut: this.Shortcuts(["fullscreen", "fullscreen8", "fullscreenNum8"]),
+                shortcut: this.Shortcut("fullscreen"),
                 keywords: "window fullscreen borderless full screen",
                 restoreTarget: true,
                 action: (*) => WindowFullScreen.Toggle()
@@ -287,10 +290,37 @@ class CommandPaletteGui {
                 label: Lang("CHEAT_ACT_HIDE_TRAY"),
                 category: Lang("CHEAT_CAT_WINDOW"),
                 description: Lang("CHEAT_ACT_HIDE_TRAY"),
-                shortcut: this.Shortcuts(["hideTray", "hideTray2", "hideTrayNum2"]),
+                shortcut: this.Shortcut("hideTray"),
                 keywords: "hide window tray restore",
                 restoreTarget: true,
                 action: (*) => TrayHider.HideActive()
+            })
+            commands.Push({
+                id: "opacity-increase",
+                label: Lang("HOTKEY_OPACITY_INCREASE"),
+                category: Lang("CHEAT_CAT_WINDOW"),
+                description: Lang("HOTKEY_OPACITY_INCREASE"),
+                keywords: "window opacity transparent increase",
+                restoreTarget: true,
+                action: (*) => AdjustOpacity(20)
+            })
+            commands.Push({
+                id: "opacity-decrease",
+                label: Lang("HOTKEY_OPACITY_DECREASE"),
+                category: Lang("CHEAT_CAT_WINDOW"),
+                description: Lang("HOTKEY_OPACITY_DECREASE"),
+                keywords: "window opacity transparent decrease",
+                restoreTarget: true,
+                action: (*) => AdjustOpacity(-20)
+            })
+            commands.Push({
+                id: "ghost-window",
+                label: Lang("CHEAT_ACT_GHOST"),
+                category: Lang("CHEAT_CAT_WINDOW"),
+                description: Lang("CHEAT_ACT_GHOST"),
+                keywords: "window ghost transparency toggle",
+                restoreTarget: true,
+                action: (*) => ToggleGhostOpacity()
             })
             commands.Push({
                 id: "window-hole",

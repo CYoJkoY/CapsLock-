@@ -70,33 +70,28 @@ Shift shortcuts (`Shift + W` / `Shift + S`) are genuine chords: hold `CapsLock +
 | Clipboard    | `C`                        | Copy as plain text and add it to history                                                                      |
 | Clipboard    | `V`                        | Paste using the current paste mode                                                                            |
 | Clipboard    | `Shift + V`                | Open the clipboard history menu                                                                               |
-| Clipboard    | `Ctrl + V`                 | Paste the next queued item into the active application (while a queue is active)                              |
-| Clipboard    | `Ctrl + Shift + V`         | Skip the current queued item (while a queue is active)                                                        |
-| Clipboard    | `Ctrl + Esc`               | Exit the paste queue                                                                                         |
+| Clipboard    | `CapsLock + Ctrl + V`      | Paste the next queued item into the active application (while a queue is active)                              |
+| Clipboard    | `CapsLock + Ctrl + Shift + V` | Skip the current queued item (while a queue is active)                                                     |
+| Clipboard    | `CapsLock + Ctrl + Esc`    | Exit the paste queue                                                                                         |
 | Clipboard    | `F`                        | Change the case of the last copied text and paste it                                                          |
 | Quick Phrase | `Shift + P`                | Open the Quick Phrase selector                                                                                |
-| Documents    | `P`                        | Convert clipboard file paths with Pandoc                                                                      |
-| Files        | `Alt + Q`                  | Open the temporary folder used by file workflows                                                              |
 | Files        | `Shift + D`                | Confirm, then permanently delete the selected Explorer or desktop files without using the Recycle Bin         |
 | Window       | `T`                        | Toggle always-on-top with a persistent pin badge                                                              |
 | Window       | `K`                        | Terminate a process by PID after confirmation                                                                 |
 | Window       | `L`                        | Search and activate an open window                                                                            |
 | Commands     | `R`                        | Search and execute built-in actions from the command palette                                                  |
-| Window       | `W / 8 / Num8`             | Maximize / restore                                                                                            |
-| Window       | `S / 2 / Num2`             | Minimize                                                                                                      |
-| Window       | `Shift + W / 8 / Num8`     | Toggle borderless fullscreen                                                                                  |
-| Window       | `Shift + S / 2 / Num2`     | Hide the active window to the tray                                                                            |
+| Window       | `W`                        | Maximize / restore                                                                                            |
+| Window       | `S`                        | Minimize                                                                                                      |
+| Window       | `Shift + W`                | Toggle borderless fullscreen                                                                                  |
+| Window       | `Shift + S`                | Hide the active window to the tray                                                                            |
 | Window       | `Left Button`              | Increase active-window opacity                                                                                |
 | Window       | `Right Button`             | Decrease active-window opacity                                                                                |
 | Window       | `Middle Button`            | Toggle 10% / 100% ghost mode                                                                                  |
 | Window Hole  | `X`                        | Activate Window Hole according to the configured activation mode                                              |
 | Window Hole  | `X`, then `1`              | Temporarily minimize the current focused window and reveal the next layer; repeat while Window Hole is active |
-| Screen       | `O`                        | Spotlight: dim everything except the area around the cursor                                                    |
-| Screen       | `Z`                        | Dynamic Zoom: zoom the whole screen around the cursor                                                          |
 | Browser tabs | `Q / E`                    | Previous / next browser tab                                                                                   |
-| Help         | `H / F1`                   | Open the built-in hotkey reference                                                                            |
+| Help         | `H`                        | Open the built-in hotkey reference                                                                            |
 | Settings     | `,`                        | Open the settings center                                                                                      |
-| ImageMagick  | `I`                        | Open image tools for compression, merging (vertical, horizontal, grid), and format conversion                 |
 | Mouse        | `CapsLock ON, then Shift twice` | Enter mouse control mode; press `Shift` or `Esc` to exit                                                 |
 | Mouse        | `W / A / S / D`            | Move the cursor up / left / down / right                                                                      |
 | Mouse        | `J / K / L`                | Hold the left / middle / right mouse button                                                                   |
@@ -104,6 +99,8 @@ Shift shortcuts (`Shift + W` / `Shift + S`) are genuine chords: hold `CapsLock +
 | Mouse        | `Alt + I / M`              | Scroll faster                                                                                                 |
 | Mouse        | `Q / E`                    | Scroll left / right; hold to repeat                                                                           |
 | Mouse        | `Alt + Q / E`              | Scroll horizontally faster                                                                                    |
+
+Less frequently used tools—including Pandoc conversion, the temporary folder, ImageMagick tools, Spotlight, Dynamic Zoom, and window transparency controls—are available from the command palette (`CapsLock + R`). The number-row and numpad aliases have been removed so each window action has one predictable key; existing custom bindings for those aliases continue to work.
 
 The built-in reference is also available from the tray UI and is intended to stay aligned with `Hotkeys/HotkeyReference.ahk`.
 

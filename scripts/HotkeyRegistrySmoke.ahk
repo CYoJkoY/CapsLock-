@@ -200,27 +200,49 @@ HotkeyRegistry.ResetDefaults()
 Check(HotkeyRegistry.GetDisplayKey("fileDelete") == "CapsLock + Shift + D",
     "file deletion should default to CapsLock + Shift + D")
 Check(HotkeyRegistry.GetDisplayKey("tempFolder") == "CapsLock + Alt + Q",
-    "temp folder should default to CapsLock + Alt + Q")
+    "legacy custom-binding defaults should remain readable")
+for id in ["pandoc", "tempFolder", "imageTools", "spotlight", "zoom", "opacityIncrease", "opacityDecrease", "ghost"] {
+    definition := HotkeyRegistry.GetDefinition(id)
+    Check(definition.HasProp("paletteOnly"), "low-frequency action should use the command palette: " id)
+    Check(!HotkeyRegistry._active.Has(id), "palette-only action must not register a default hotkey: " id)
+    for visibleDefinition in HotkeyRegistry.GetSettingsDefinitions()
+        Check(visibleDefinition.id != id, "palette-only action should not clutter hotkey settings: " id)
+}
+for id in ["cheatsheetF1", "maximize8", "maximizeNum8", "minimize2", "minimizeNum2",
+    "fullscreen8", "fullscreenNum8", "hideTray2", "hideTrayNum2"] {
+    Check(HotkeyRegistry.GetDefinition(id).HasProp("legacy"), "duplicate binding should be retained for old configs: " id)
+    Check(!HotkeyRegistry._active.Has(id), "legacy alias must not register by default: " id)
+}
+Check(!HotkeyRegistry.GetDefinition("commandPalette").HasProp("paletteOnly"),
+    "the command palette must remain directly accessible")
 groupedWords := HotkeyRegistry.GetDisplayKeys(["selectWordLeft", "selectWordRight"])
 Check(groupedWords == "CapsLock + Shift + Left / Right",
     "grouped displays should share the CapsLock prefix, got: " groupedWords)
 Check(HotkeyRegistry.GetDisplayKey("selectCurrent") == "CapsLock + Space",
     "named keys should display with their conventional names")
-Check(HotkeyRegistry.GetDisplayKey("ghost") == "CapsLock + Middle Button",
-    "mouse buttons should display with their conventional names")
 Check(HotkeyRegistry.DisplaySuffix("+space") == "CapsLock + Shift + Space",
     "captured suffixes should display named keys in canonical case")
 Check(HotkeyRegistry.DisplaySuffix("!lbutton") == "CapsLock + Alt + Left Button",
     "captured mouse suffixes should display their friendly name")
-groupedMaximize := HotkeyRegistry.GetDisplayKeys(["maximize", "maximize8", "maximizeNum8"])
-Check(groupedMaximize == "CapsLock + W / 8 / Numpad8",
-    "grouped displays should share modifiers but keep distinct key names, got: " groupedMaximize)
-groupedFullscreen := HotkeyRegistry.GetDisplayKeys(["fullscreen", "fullscreen8", "fullscreenNum8"])
-Check(groupedFullscreen == "CapsLock + Shift + W / 8 / Numpad8",
-    "borderless fullscreen should be a genuine CapsLock + Shift chord, got: " groupedFullscreen)
-groupedHideTray := HotkeyRegistry.GetDisplayKeys(["hideTray", "hideTray2", "hideTrayNum2"])
-Check(groupedHideTray == "CapsLock + Shift + S / 2 / Numpad2",
-    "hide-to-tray should be a genuine CapsLock + Shift chord, got: " groupedHideTray)
+Check(HotkeyRegistry.GetDisplayKey("maximize") == "CapsLock + W",
+    "maximize should have one predictable default key")
+Check(HotkeyRegistry.GetDisplayKey("fullscreen") == "CapsLock + Shift + W",
+    "fullscreen should have one predictable default key")
+Check(HotkeyRegistry.GetDisplayKey("hideTray") == "CapsLock + Shift + S",
+    "hide-to-tray should have one predictable default key")
+
+Check(HotkeyRegistry.SetSuffix("commandPalette", "F1"),
+    "a retired F1 alias should no longer block another action from using that key")
+Check(HotkeyRegistry.SetSuffix("maximize", "8"),
+    "a retired number-row alias should no longer block another action from using that key")
+HotkeyRegistry.ResetDefaults()
+Check(HotkeyRegistry.SetSuffix("cheatsheetF1", "!F1"),
+    "legacy custom F1 binding should still be configurable")
+Check(HotkeyRegistry._active.Has("cheatsheetF1"),
+    "an explicitly configured legacy binding should remain active")
+Check(HotkeyRegistry.GetSettingsDefinitions().Length > 0,
+    "custom legacy bindings should appear in hotkey settings")
+HotkeyRegistry.ResetDefaults()
 
 ; Canonical modifier order and case folding.
 Check(HotkeyRegistry.NormalizeSuffix("Shift+Ctrl+d") == "",
@@ -271,6 +293,12 @@ Check(HotkeyRegistry.Deserialize("unknownShortcut=x|killProcess=+k")["killProces
     "unknown ids should be ignored while known ids load")
 Check(HotkeyRegistry.Deserialize("killProcess=CapsLock").Count == 0,
     "an unassignable persisted suffix should be rejected")
+previousDefaults := HotkeyRegistry.Deserialize("pandoc=p|tempFolder=!q|cheatsheetF1=f1|maximize8=8")
+for id in ["pandoc", "tempFolder", "cheatsheetF1", "maximize8"]
+    Check(!previousDefaults.Has(id), "serialized legacy defaults should migrate to the simplified layer: " id)
+previousCustom := HotkeyRegistry.Deserialize("pandoc=+F2|cheatsheetF1=!f1|maximize8=^8")
+for id in ["pandoc", "cheatsheetF1", "maximize8"]
+    Check(previousCustom.Has(id), "serialized custom legacy binding should survive migration: " id)
 
 FileAppend("PASS: hotkey rebinding, conflict, persistence, and reset checks succeeded`n", "*")
 ExitApp(0)

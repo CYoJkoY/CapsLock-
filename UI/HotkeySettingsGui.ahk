@@ -7,6 +7,7 @@ class HotkeySettingsGui {
     static pendingId := ""
     static capture := ""
     static capturedSuffix := ""
+    static visibleDefinitions := []
 
     static IsCapturing() {
         return this.pendingId != ""
@@ -20,6 +21,7 @@ class HotkeySettingsGui {
 
         this.pendingId := ""
         this.capturedSuffix := ""
+        this.visibleDefinitions := []
         myGui := Gui("-MaximizeBox -MinimizeBox", Lang("HOTKEY_SETTINGS_TITLE"))
         ThemeHelper.StyleGui(myGui)
         ThemeHelper.AddTitle(myGui, Lang("HOTKEY_SETTINGS_TITLE"), 640)
@@ -78,13 +80,15 @@ class HotkeySettingsGui {
         this.statusText := ""
         this.pendingId := ""
         this.capturedSuffix := ""
+        this.visibleDefinitions := []
     }
 
     static Refresh() {
         if !IsObject(this.listView)
             return
         this.listView.Delete()
-        for definition in HotkeyRegistry.GetDefinitions() {
+        this.visibleDefinitions := HotkeyRegistry.GetSettingsDefinitions()
+        for definition in this.visibleDefinitions {
             this.listView.Add(
                 ,
                 Lang(definition.labelKey),
@@ -96,7 +100,7 @@ class HotkeySettingsGui {
     static BeginCapture(row) {
         if !IsObject(this.gui) || row <= 0 || this.IsCapturing()
             return
-        this.pendingId := HotkeyRegistry.Definitions[row].id
+        this.pendingId := this.visibleDefinitions[row].id
         this.capturedSuffix := ""
         this.statusText.Text := Lang("HOTKEY_SETTINGS_PRESS")
         hook := InputHook("L0 T15")

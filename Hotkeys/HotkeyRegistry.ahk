@@ -15,15 +15,15 @@ class HotkeyRegistry {
         {id: "queueSkip", group: "clipboard", default: "^+v", labelKey: "HOTKEY_QUEUE_SKIP", action: ((*) => PasteQueue.Skip()), queueAction: true},
         {id: "queueStop", group: "clipboard", default: "^Esc", labelKey: "HOTKEY_QUEUE_STOP", action: ((*) => PasteQueue.Stop()), queueAction: true},
         {id: "changeCase", group: "clipboard", default: "f", labelKey: "HOTKEY_CHANGE_CASE", action: ((*) => ChangeCaseOfLastCopy())},
-        {id: "pandoc", group: "tools", default: "p", labelKey: "HOTKEY_PANDOC", action: ((*) => ConvertWithPandoc())},
-        {id: "tempFolder", group: "tools", default: "!q", labelKey: "HOTKEY_TEMP_FOLDER", action: ((*) => OpenTempFolder())},
+        {id: "pandoc", group: "tools", default: "p", labelKey: "HOTKEY_PANDOC", action: ((*) => ConvertWithPandoc()), paletteOnly: true},
+        {id: "tempFolder", group: "tools", default: "!q", labelKey: "HOTKEY_TEMP_FOLDER", action: ((*) => OpenTempFolder()), paletteOnly: true},
         {id: "commandPalette", group: "tools", default: "r", labelKey: "HOTKEY_COMMAND_PALETTE", action: ((*) => CommandPaletteGui.Show())},
         {id: "cheatsheet", group: "tools", default: "h", labelKey: "HOTKEY_CHEATSHEET", action: ((*) => HotkeyReferenceGui.Toggle())},
-        {id: "cheatsheetF1", group: "tools", default: "F1", labelKey: "HOTKEY_CHEATSHEET_F1", action: ((*) => HotkeyReferenceGui.Toggle())},
+        {id: "cheatsheetF1", group: "tools", default: "F1", labelKey: "HOTKEY_CHEATSHEET_F1", action: ((*) => HotkeyReferenceGui.Toggle()), legacy: true},
         {id: "settings", group: "tools", default: ",", labelKey: "HOTKEY_SETTINGS", action: ((*) => SettingsGui.Toggle())},
-        {id: "imageTools", group: "tools", default: "i", labelKey: "HOTKEY_IMAGE_TOOLS", action: ((*) => ImageToolsGui.Toggle())},
-        {id: "spotlight", group: "visual", default: "o", labelKey: "HOTKEY_SPOTLIGHT", action: ((*) => Spotlight.HandleDown()), release: ((*) => Spotlight.HandleUp())},
-        {id: "zoom", group: "visual", default: "z", labelKey: "HOTKEY_ZOOM", action: ((*) => Zoom.HandleDown()), release: ((*) => Zoom.HandleUp())},
+        {id: "imageTools", group: "tools", default: "i", labelKey: "HOTKEY_IMAGE_TOOLS", action: ((*) => ImageToolsGui.Toggle()), paletteOnly: true},
+        {id: "spotlight", group: "visual", default: "o", labelKey: "HOTKEY_SPOTLIGHT", action: ((*) => Spotlight.HandleDown()), release: ((*) => Spotlight.HandleUp()), paletteOnly: true},
+        {id: "zoom", group: "visual", default: "z", labelKey: "HOTKEY_ZOOM", action: ((*) => Zoom.HandleDown()), release: ((*) => Zoom.HandleUp()), paletteOnly: true},
         {id: "windowHole", group: "visual", default: "x", labelKey: "HOTKEY_WINDOW_HOLE", action: ((*) => WindowHole.HandleXDown()), release: ((*) => WindowHole.HandleXUp())},
         {id: "fileDelete", group: "files", default: "+d", labelKey: "HOTKEY_FILE_DELETE", action: ((*) => FileDeleter.ConfirmDelete()), fileOnly: true},
         {id: "quickPhrase", group: "quickphrase", default: "+p", labelKey: "HOTKEY_QUICK_PHRASE", action: ((*) => QuickPhraseHandleHotkey()), quickPhrase: true},
@@ -39,20 +39,20 @@ class HotkeyRegistry {
         {id: "deleteLineBackspace", group: "text", default: "Backspace", labelKey: "HOTKEY_DELETE_LINE_BACKSPACE", action: ((*) => Send("{Home}+{End}{Delete}"))},
         {id: "deleteLine", group: "text", default: "Delete", labelKey: "HOTKEY_DELETE_LINE", action: ((*) => Send("{Home}+{End}{Delete}"))},
         {id: "maximize", group: "window", default: "w", labelKey: "CHEAT_ACT_MAXIMIZE", action: ((*) => ToggleMaximizeActive())},
-        {id: "maximize8", group: "window", default: "8", labelKey: "CHEAT_ACT_MAXIMIZE", action: ((*) => ToggleMaximizeActive())},
-        {id: "maximizeNum8", group: "window", default: "Numpad8", labelKey: "CHEAT_ACT_MAXIMIZE", action: ((*) => ToggleMaximizeActive())},
+        {id: "maximize8", group: "window", default: "8", labelKey: "CHEAT_ACT_MAXIMIZE", action: ((*) => ToggleMaximizeActive()), legacy: true},
+        {id: "maximizeNum8", group: "window", default: "Numpad8", labelKey: "CHEAT_ACT_MAXIMIZE", action: ((*) => ToggleMaximizeActive()), legacy: true},
         {id: "minimize", group: "window", default: "s", labelKey: "CHEAT_ACT_MINIMIZE", action: ((*) => MinimizeActive())},
-        {id: "minimize2", group: "window", default: "2", labelKey: "CHEAT_ACT_MINIMIZE", action: ((*) => MinimizeActive())},
-        {id: "minimizeNum2", group: "window", default: "Numpad2", labelKey: "CHEAT_ACT_MINIMIZE", action: ((*) => MinimizeActive())},
+        {id: "minimize2", group: "window", default: "2", labelKey: "CHEAT_ACT_MINIMIZE", action: ((*) => MinimizeActive()), legacy: true},
+        {id: "minimizeNum2", group: "window", default: "Numpad2", labelKey: "CHEAT_ACT_MINIMIZE", action: ((*) => MinimizeActive()), legacy: true},
         {id: "fullscreen", group: "window", default: "+w", labelKey: "CHEAT_ACT_BORDERLESS", action: ((*) => (DeactivateShiftLayer(), WindowFullScreen.Toggle()))},
-        {id: "fullscreen8", group: "window", default: "+8", labelKey: "CHEAT_ACT_BORDERLESS", action: ((*) => (DeactivateShiftLayer(), WindowFullScreen.Toggle()))},
-        {id: "fullscreenNum8", group: "window", default: "+Numpad8", labelKey: "CHEAT_ACT_BORDERLESS", action: ((*) => (DeactivateShiftLayer(), WindowFullScreen.Toggle()))},
+        {id: "fullscreen8", group: "window", default: "+8", labelKey: "CHEAT_ACT_BORDERLESS", action: ((*) => (DeactivateShiftLayer(), WindowFullScreen.Toggle())), legacy: true},
+        {id: "fullscreenNum8", group: "window", default: "+Numpad8", labelKey: "CHEAT_ACT_BORDERLESS", action: ((*) => (DeactivateShiftLayer(), WindowFullScreen.Toggle())), legacy: true},
         {id: "hideTray", group: "window", default: "+s", labelKey: "CHEAT_ACT_HIDE_TRAY", action: ((*) => (DeactivateShiftLayer(), TrayHider.HideActive()))},
-        {id: "hideTray2", group: "window", default: "+2", labelKey: "CHEAT_ACT_HIDE_TRAY", action: ((*) => (DeactivateShiftLayer(), TrayHider.HideActive()))},
-        {id: "hideTrayNum2", group: "window", default: "+Numpad2", labelKey: "CHEAT_ACT_HIDE_TRAY", action: ((*) => (DeactivateShiftLayer(), TrayHider.HideActive()))},
-        {id: "opacityIncrease", group: "window", default: "LButton", labelKey: "HOTKEY_OPACITY_INCREASE", action: ((*) => AdjustOpacityShortcut("opacityIncrease", 20)), opacity: true},
-        {id: "opacityDecrease", group: "window", default: "RButton", labelKey: "HOTKEY_OPACITY_DECREASE", action: ((*) => AdjustOpacityShortcut("opacityDecrease", -20)), opacity: true},
-        {id: "ghost", group: "window", default: "MButton", labelKey: "CHEAT_ACT_GHOST", action: ((*) => ToggleGhostOpacity()), opacity: true}
+        {id: "hideTray2", group: "window", default: "+2", labelKey: "CHEAT_ACT_HIDE_TRAY", action: ((*) => (DeactivateShiftLayer(), TrayHider.HideActive())), legacy: true},
+        {id: "hideTrayNum2", group: "window", default: "+Numpad2", labelKey: "CHEAT_ACT_HIDE_TRAY", action: ((*) => (DeactivateShiftLayer(), TrayHider.HideActive())), legacy: true},
+        {id: "opacityIncrease", group: "window", default: "LButton", labelKey: "HOTKEY_OPACITY_INCREASE", action: ((*) => AdjustOpacityShortcut("opacityIncrease", 20)), opacity: true, paletteOnly: true},
+        {id: "opacityDecrease", group: "window", default: "RButton", labelKey: "HOTKEY_OPACITY_DECREASE", action: ((*) => AdjustOpacityShortcut("opacityDecrease", -20)), opacity: true, paletteOnly: true},
+        {id: "ghost", group: "window", default: "MButton", labelKey: "CHEAT_ACT_GHOST", action: ((*) => ToggleGhostOpacity()), opacity: true, paletteOnly: true}
     ]
 
     static _active := Map()
@@ -71,6 +71,15 @@ class HotkeyRegistry {
 
     static GetDefinitions() {
         return this.Definitions
+    }
+
+    static GetSettingsDefinitions() {
+        visible := []
+        for definition in this.Definitions
+            if (!definition.HasProp("paletteOnly") && !definition.HasProp("legacy"))
+                || AppState.HotkeyBindings.Has(definition.id)
+                visible.Push(definition)
+        return visible
     }
 
     static GetDefinition(id) {
@@ -199,10 +208,18 @@ class HotkeyRegistry {
                 continue
             id := SubStr(item, 1, separator - 1)
             suffix := this.NormalizeSuffix(SubStr(item, separator + 1))
-            if known.Has(id) && this.IsValidSuffix(known[id], suffix)
-                values[id] := suffix
+            if !known.Has(id) || !this.IsValidSuffix(known[id], suffix)
+                continue
+            definition := known[id]
+            if (definition.HasProp("paletteOnly") || definition.HasProp("legacy"))
+                && suffix == this.NormalizeSuffix(definition.default)
+                continue
+            values[id] := suffix
         }
         for definition in this.Definitions {
+            if (definition.HasProp("paletteOnly") || definition.HasProp("legacy"))
+                && !values.Has(definition.id)
+                continue
             suffix := values.Has(definition.id) ? values[definition.id] : definition.default
             if this.FindConflict(definition.id, suffix, values) != ""
                 return Map()
@@ -238,6 +255,9 @@ class HotkeyRegistry {
         if !IsObject(bindings)
             bindings := AppState.HotkeyBindings
         for other in this.Definitions {
+            if (other.HasProp("paletteOnly") || other.HasProp("legacy"))
+                && !bindings.Has(other.id)
+                continue
             otherSuffix := bindings.Has(other.id) ? bindings[other.id] : other.default
             if other.id == id || this.NormalizeSuffix(otherSuffix) != this.NormalizeSuffix(suffix)
                 continue
@@ -306,6 +326,9 @@ class HotkeyRegistry {
     }
 
     static _Register(definition) {
+        if (definition.HasProp("paletteOnly") || definition.HasProp("legacy"))
+            && !AppState.HotkeyBindings.Has(definition.id)
+            return
         suffix := this.GetSuffix(definition.id)
         if !this._conditions.Has(definition.id)
             this._conditions[definition.id] := (*) => this._IsAvailable(definition)
