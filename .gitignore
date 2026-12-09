@@ -4,6 +4,8 @@ CapsLock-.exe
 **/bin/
 **/obj/
 /lib/
+/FileDeleter-x64.dll
+/FileDeleter-x86.dll
 /build/
 /build-ahkcompiler/
 /scripts/perf/results/
