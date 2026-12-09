@@ -38,6 +38,48 @@ class FileDeleter {
     static DispositionFlags := 0x00000001 | 0x00000002 | 0x00000010
     static WIN32_FIND_DATAW_SIZE := 592
     static WIN32_FIND_NAME_OFFSET := 44
+    static IoStatus := Buffer(2 * A_PtrSize)
+    static NativeLibrary := 0
+    static NativeDeleteBatch := 0
+
+    static LoadNativeLibrary(path) {
+        if this.NativeLibrary
+            return true
+        library := DllCall("LoadLibraryExW", "WStr", path, "Ptr", 0, "UInt", 0x00000100, "Ptr")
+        if !library
+            return false
+        entry := DllCall("GetProcAddress", "Ptr", library, "AStr", "CapsDeleteBatch", "Ptr")
+        if !entry {
+            DllCall("FreeLibrary", "Ptr", library)
+            return false
+        }
+        this.NativeLibrary := library
+        this.NativeDeleteBatch := entry
+        return true
+    }
+
+    static _DeleteBatch(paths) {
+        if !this.NativeDeleteBatch
+            return false
+        if paths.Length < 64 {
+            if paths.Length != 1
+                return false
+            attributes := DllCall("GetFileAttributesW", "WStr", this._ExtendedPath(paths[1]), "UInt")
+            if attributes == this.INVALID_FILE_ATTRIBUTES || !(attributes & this.FILE_ATTRIBUTE_DIRECTORY)
+                || (attributes & this.FILE_ATTRIBUTE_REPARSE_POINT)
+                return false
+        }
+        strings := []
+        pointers := Buffer(paths.Length * A_PtrSize)
+        for index, path in paths {
+            extended := this._ExtendedPath(path)
+            pathBuffer := Buffer(StrPut(extended, "UTF-16") * 2)
+            StrPut(extended, pathBuffer, "UTF-16")
+            strings.Push(pathBuffer)
+            NumPut("Ptr", pathBuffer.Ptr, pointers, (index - 1) * A_PtrSize)
+        }
+        return DllCall(this.NativeDeleteBatch, "Ptr", pointers, "UInt", paths.Length, "Cdecl Int") == 1
+    }
 
     static IsFileBrowserActive(windowHwnd := 0) {
         if !windowHwnd
@@ -139,14 +181,7 @@ class FileDeleter {
             if !this._ConfirmPaths(paths)
                 return
             success := this.DeletePaths(paths)
-            remaining := false
-            for path in paths {
-                if FileExist(path) {
-                    remaining := true
-                    break
-                }
-            }
-            message := (success && !remaining)
+            message := success
                 ? Lang("MSG_FILE_DELETE_DONE", "", paths.Length)
                 : Lang("MSG_FILE_DELETE_FAIL")
             ShowToolTip(message, 2500)
@@ -199,30 +234,54 @@ class FileDeleter {
         if !this.IsFileBrowserActive(windowHwnd)
             return []
         try {
-            view := this._GetFolderView(windowHwnd)
+            shell := ComObject("Shell.Application")
+            isExplorer := WinGetClass("ahk_id " windowHwnd) == this.ExplorerWindowClass
+            if isExplorer {
+                activeTab := this._ActiveTabHwnd(windowHwnd)
+                view := this._GetExplorerView(shell.Windows, windowHwnd, activeTab)
+            } else {
+                handle := Buffer(4, 0)
+                desktop := shell.Windows.FindWindowSW(0, 0, 8, ComValue(0x4003, handle.Ptr), 1)
+                view := desktop.Document
+            }
+            if !view
+                return []
             paths := []
             for item in view.SelectedItems() {
-                if item.IsFileSystem && FileExist(item.Path)
+                if item.IsFileSystem
                     paths.Push(item.Path)
             }
+            if isExplorer && this._ActiveTabHwnd(windowHwnd) != activeTab
+                return []
             return paths
         }
         return []
     }
 
-    static _GetFolderView(windowHwnd) {
-        shell := ComObject("Shell.Application")
-        if WinGetClass("ahk_id " windowHwnd) != "CabinetWClass" {
-            handle := Buffer(4, 0)
-            desktop := shell.Windows.FindWindowSW(0, 0, 8, ComValue(0x4003, handle.Ptr), 1)
-            return desktop.Document
-        }
-        for window in shell.Windows {
+    static _ActiveTabHwnd(windowHwnd) {
+        return DllCall("user32\FindWindowExW", "Ptr", windowHwnd, "Ptr", 0,
+            "WStr", "ShellTabWindowClass", "Ptr", 0, "Ptr")
+    }
+
+    static _GetExplorerView(windows, windowHwnd, activeTab) {
+        view := 0
+        for window in windows {
             if window.HWND != windowHwnd
                 continue
-            return window.Document
+            if activeTab && this._ShellTabHwnd(window) != activeTab
+                continue
+            if view
+                return 0
+            view := window.Document
         }
-        throw Error("No active Shell view")
+        return view
+    }
+
+    static _ShellTabHwnd(window) {
+        browser := ComObjQuery(window, "{4C96BE40-915C-11CF-99D3-00AA004AE837}",
+            "{000214E2-0000-0000-C000-000000000046}")
+        ComCall(3, browser, "Ptr*", &tabHwnd := 0)
+        return tabHwnd
     }
 
     static _Guid(text) {
@@ -237,23 +296,23 @@ class FileDeleter {
         for path in paths
             if !this._IsDeletablePath(path)
                 return false
+        if this._DeleteBatch(paths)
+            return true
 
         ; Fast path: kernel deletion. Items that refuse to go this way (cloud
         ; placeholder files, third-party filter drivers, some virtual folders)
         ; are collected and retried through the shell, which knows about them.
         remaining := []
         for path in paths {
-            if !FileExist(path)
-                continue
             if this._DeleteNative(path)
                 continue
             remaining.Push(path)
         }
-        if remaining.Length
-            this._DeleteShell(remaining)
-
-        for path in paths
-            if FileExist(path)
+        if !remaining.Length
+            return true
+        this._DeleteShell(remaining)
+        for path in remaining
+            if !this._IsMissing(this._ExtendedPath(path))
                 return false
         return true
     }
@@ -263,18 +322,11 @@ class FileDeleter {
     static _IsDeletablePath(path) {
         if !(path is String) || path == ""
             return false
-        if !RegExMatch(path, "i)^(?:[a-z]:\\|\\\\)")
+        if RegExMatch(path, "(?:^|\\)\.{1,2}(?:\\|$)")
             return false
         trimmed := RTrim(path, "\")
-        if trimmed == ""
-            return false
-        if RegExMatch(trimmed, "i)^[a-z]:$")
-            return false
-        if RegExMatch(trimmed, "^\\\\[^\\\\]+$")
-            return false
-        if RegExMatch(trimmed, "^\\\\[^\\\\]+\\[^\\\\]+$")
-            return false
-        return true
+        return RegExMatch(trimmed, "i)^(?:\\\\\?\\)?[a-z]:\\[^\\]")
+            || RegExMatch(trimmed, "i)^\\\\(?:\?\\UNC\\)?[^\\?.][^\\]*\\[^\\]+\\[^\\]")
     }
 
     ; \??\ style prefix that lets every Win32 call below address paths beyond
@@ -291,49 +343,40 @@ class FileDeleter {
         return SubStr(dir, -1) == "\" ? dir name : dir "\" name
     }
 
-    static _Exists(extPath) {
+    static _IsMissing(extPath) {
         return DllCall("GetFileAttributesW", "WStr", extPath, "UInt")
-            != this.INVALID_FILE_ATTRIBUTES
+            == this.INVALID_FILE_ATTRIBUTES && (A_LastError == 2 || A_LastError == 3)
     }
 
     ; True when the entry is gone afterwards, whether by our own call or
     ; because it disappeared in the meantime.
     static _DeleteNative(path) {
         extPath := this._ExtendedPath(path)
-        attr := DllCall("GetFileAttributesW", "WStr", extPath, "UInt")
-        if (attr == this.INVALID_FILE_ATTRIBUTES)
-            return true
-        ; One POSIX delete covers plain files, empty folders, symlinks and
-        ; junctions, and ignores the read-only bit on the way out.
         if this._PosixDelete(extPath)
             return true
+        attr := DllCall("GetFileAttributesW", "WStr", extPath, "UInt")
+        if (attr == this.INVALID_FILE_ATTRIBUTES)
+            return A_LastError == 2 || A_LastError == 3
         if (attr & this.FILE_ATTRIBUTE_DIRECTORY) {
-            ; A link is removed, never followed: only the reparse point goes.
             if (attr & this.FILE_ATTRIBUTE_REPARSE_POINT)
                 return this._RemoveDirectory(extPath, attr)
-            this._DeleteTree(extPath, attr)
-            return !this._Exists(extPath)
+            return this._DeleteTree(extPath, attr)
         }
         return this._DeleteFile(extPath, attr)
     }
 
     ; NtSetInformationFile(FileDispositionInformationEx) with POSIX semantics:
     ; the name is unlinked in one call, no shell item, no progress dialog.
-    static _PosixDelete(extPath, flags := 0) {
-        if (flags == 0)
-            flags := this.DispositionFlags
+    static _PosixDelete(extPath) {
         handle := DllCall("CreateFileW", "WStr", extPath,
             "UInt", this.DELETE_ACCESS, "UInt", this.SHARE_ALL, "Ptr", 0,
             "UInt", this.OPEN_EXISTING,
             "UInt", this.FILE_FLAG_BACKUP_SEMANTICS | this.FILE_FLAG_OPEN_REPARSE_POINT,
             "Ptr", 0, "Ptr")
         if (handle == -1 || handle == 0)
-            return false
-        info := Buffer(4, 0)
-        NumPut("UInt", flags, info)
-        ioStatus := Buffer(16, 0)
-        status := DllCall("ntdll\NtSetInformationFile", "Ptr", handle, "Ptr", ioStatus,
-            "Ptr", info, "UInt", info.Size, "Int", this.DispositionInformationEx, "Int")
+            return A_LastError == 2 || A_LastError == 3
+        status := DllCall("ntdll\NtSetInformationFile", "Ptr", handle, "Ptr", this.IoStatus,
+            "UInt*", this.DispositionFlags, "UInt", 4, "Int", this.DispositionInformationEx, "Int")
         DllCall("CloseHandle", "Ptr", handle)
         return status == 0
     }
@@ -341,20 +384,18 @@ class FileDeleter {
     static _DeleteFile(extPath, attr) {
         if (attr & this.FILE_ATTRIBUTE_READONLY)
             this._ClearReadOnly(extPath)
-        if DllCall("DeleteFileW", "WStr", extPath, "Int")
-            return true
-        return !this._Exists(extPath)
+        DllCall("DeleteFileW", "WStr", extPath, "Int")
+        return this._IsMissing(extPath)
     }
 
     static _RemoveDirectory(extPath, attr) {
         if DllCall("RemoveDirectoryW", "WStr", extPath, "Int")
-            return true
+            return this._IsMissing(extPath)
         if (attr & this.FILE_ATTRIBUTE_READONLY) {
             this._ClearReadOnly(extPath)
-            if DllCall("RemoveDirectoryW", "WStr", extPath, "Int")
-                return true
+            DllCall("RemoveDirectoryW", "WStr", extPath, "Int")
         }
-        return !this._Exists(extPath)
+        return this._IsMissing(extPath)
     }
 
     static _ClearReadOnly(extPath) {
@@ -365,9 +406,6 @@ class FileDeleter {
             "UInt", attr & ~this.FILE_ATTRIBUTE_READONLY)
     }
 
-    ; Depth-first walk with FindFirstFileW. Recursing here costs about 0.03ms
-    ; per entry, roughly ten times less than AutoHotkey's own recursive
-    ; DirDelete and far less than queuing every entry through the shell.
     static _DeleteTree(extDir, dirAttr) {
         findData := Buffer(this.WIN32_FIND_DATAW_SIZE, 0)
         handle := DllCall("FindFirstFileW", "WStr", this._Join(extDir, "*"),
@@ -380,13 +418,12 @@ class FileDeleter {
                         child := this._Join(extDir, name)
                         attr := NumGet(findData.Ptr, 0, "UInt")
                         if !this._PosixDelete(child) {
-                            if (attr & this.FILE_ATTRIBUTE_DIRECTORY) {
-                                if (attr & this.FILE_ATTRIBUTE_REPARSE_POINT)
-                                    this._RemoveDirectory(child, attr)
-                                else
-                                    this._DeleteTree(child, attr)
-                            } else
+                            if !(attr & this.FILE_ATTRIBUTE_DIRECTORY)
                                 this._DeleteFile(child, attr)
+                            else if (attr & this.FILE_ATTRIBUTE_REPARSE_POINT)
+                                this._RemoveDirectory(child, attr)
+                            else
+                                this._DeleteTree(child, attr)
                         }
                     }
                     if !DllCall("FindNextFileW", "Ptr", handle, "Ptr", findData, "Int")
@@ -396,7 +433,7 @@ class FileDeleter {
                 DllCall("FindClose", "Ptr", handle)
             }
         }
-        this._RemoveDirectory(extDir, dirAttr)
+        return this._RemoveDirectory(extDir, dirAttr)
     }
 
     ; Shell fallback for entries the kernel path could not remove: cloud

@@ -98,6 +98,17 @@ FileInstall("lang.csv", A_ScriptDir "\lang.csv", 1)
 #Include "UI\ImageToolsGui.ahk"
 #Include "UI\CommandPaletteGui.ahk"
 
+if A_IsCompiled {
+    try {
+        if A_PtrSize == 8
+            FileInstall("lib\FileDeleter-x64.dll", A_ScriptDir "\FileDeleter-x64.dll", 1)
+        else
+            FileInstall("lib\FileDeleter-x86.dll", A_ScriptDir "\FileDeleter-x86.dll", 1)
+        FileDeleter.LoadNativeLibrary(A_ScriptDir "\FileDeleter-" (A_PtrSize == 8 ? "x64" : "x86") ".dll")
+    }
+} else
+    FileDeleter.LoadNativeLibrary(A_ScriptDir "\lib\FileDeleter-" (A_PtrSize == 8 ? "x64" : "x86") ".dll")
+
 Logger.Init(AppState.LogDir "\CapsLock-.log")
 OnError(CapsLockUnhandledError)
 Logger.Info("Application started (v" AppVersion.Current ")")
