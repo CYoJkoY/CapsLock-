@@ -20,7 +20,7 @@ jobs:
   syntax:
     name: AutoHotkey Syntax Check
     runs-on: windows-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
 
     steps:
       - name: Checkout
@@ -43,6 +43,7 @@ jobs:
 
       - name: Install Zig and build native deletion helpers
         shell: pwsh
+        timeout-minutes: 10
         run: |
           choco install zig -y --no-progress
           .\scripts\build_file_deleter.ps1
