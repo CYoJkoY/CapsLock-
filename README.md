@@ -97,7 +97,7 @@ Shift shortcuts (`Shift + W` / `Shift + S`) are genuine chords: hold `CapsLock +
 | Mouse        | `Q / E`                    | Scroll left / right; hold to repeat                                                                           |
 | Mouse        | `Alt + Q / E`              | Scroll horizontally faster                                                                                    |
 
-Less frequently used tools—including Pandoc conversion, the temporary folder, ImageMagick tools, Spotlight, Dynamic Zoom, and window transparency controls—are available from the command palette (`CapsLock + R`). The number-row and numpad aliases have been removed so each window action has one predictable key; existing custom bindings for those aliases continue to work.
+Less frequently used tools—including Pandoc conversion, the temporary folder, ImageMagick tools, and window transparency controls—are available from the command palette (`CapsLock + R`). Spotlight (`CapsLock + G`) and Dynamic Zoom (`CapsLock + Z`) are also available there. The number-row and numpad aliases have been removed so each window action has one predictable key; existing custom bindings for those aliases continue to work.
 
 The built-in reference is also available from the tray UI and is intended to stay aligned with `Hotkeys/HotkeyReference.ahk`.
 
@@ -135,7 +135,7 @@ Open Settings → Tools → Application Profiles to choose a running application
 
 **Plain-text copy**
 
-`CapsLock + C` copies the current selection as text and adds it to local clipboard history.
+`CapsLock + C` copies the current selection as text and adds it to local clipboard history. A brief confirmation appears beside the pointer for 600 ms.
 
 **Smart paste**
 
@@ -243,7 +243,7 @@ Releasing the mode restores the affected windows to their captured visual and wi
 
 ### Spotlight
 
-`CapsLock + O` turns Spotlight on and off (or holds it while the key is down, depending on the
+`CapsLock + G` turns Spotlight on and off (or holds it while the key is down, depending on the
 configured activation mode). It draws a screen-sized translucent layer over every monitor and keeps a
 clear region centred on the physical cursor, so the area you are pointing at stays bright while the
 rest of the desktop remains readable through the dim layer.
@@ -253,10 +253,14 @@ rest of the desktop remains readable through the dim layer.
   are configurable from the Spotlight sub-menu in the tray.
 - Softness `0` gives a hard edge. Any other value feathers the boundary; the gradient is pre-rendered
   once per configuration change and then only moved, so a soft edge does not cost extra per frame.
+- The entry animation closes in from the full desktop to the spotlight, and turning the effect off
+  expands it back out, so the transition never pops. The animation is on by default and can be turned
+  off in Settings → Visual Effects; the choice is saved. While it runs, each frame is a scaled copy of the cached feather
+  bitmap, not a per-pixel repaint.
 - Both overlay windows are click-through and cannot take focus, so mouse and keyboard input keeps
   reaching the applications underneath. No window below the overlay is modified, and turning the
   effect off simply removes the overlays.
-- Spotlight and Dynamic Zoom cover the same pixels, so starting one stops the other.
+- Spotlight and Dynamic Zoom can run at the same time; the spotlight layers stay above the zoom overlay.
 
 ### Dynamic Zoom
 
@@ -272,22 +276,25 @@ rest of the desktop remains readable through the dim layer.
   anything else that changes keeps updating while the cursor is still.
 - Magnification (`2`-`16`), activation mode (hold / toggle) and the cursor tracking interval are
   configurable from the Dynamic Zoom sub-menu in the tray.
+- On Windows 10 2004 and later the magnification is drawn at whole-number factors, so every magnified
+  pixel is an exact copy of a source pixel and text stays sharp instead of being resampled.
 - The overlay is click-through and cannot take focus, so the applications underneath keep receiving
   mouse and keyboard input normally. No window below the overlay is modified, and turning the effect
   off simply removes the overlay.
-- The view never takes a copy of the screen, so turning it off cannot leave a stale frame behind.
-- Dynamic Zoom and Spotlight cover the same pixels, so starting one stops the other.
+- Dynamic Zoom and Spotlight can run at the same time.
 
-**Implementation note.** Dynamic Zoom uses the Windows Magnification API rather than a
-`GetDC(NULL)` + `StretchBlt` capture loop. The overlay covers the screen, so the source rectangle lies
-entirely inside the overlay: a plain screen capture would sample the overlay window itself and feed it
-straight back into the view. The Magnification API is a live view onto the composed desktop and can
-exclude the effect's own window via `MagSetWindowFilterList()`, which removes the feedback loop, lets
-the compositor do the scaling, and means an idle cursor costs nothing. A magnifier control covers the
-virtual screen and `MagSetWindowSource()` is pointed at the region to show; its top-left corner is
-pinned to the cursor (`sourceLeft = cursor - (cursor - viewLeft) / factor`) so the pointer never moves
-relative to the content underneath it. It requires Windows 8 or later; on older systems the effect
-reports that it is unavailable instead of starting.
+**Implementation note.** On Windows 10 2004 and later Dynamic Zoom captures the desktop with
+`GetDC(NULL)` + `StretchBlt` into a memory bitmap and presents it with `UpdateLayeredWindow()`. The
+overlay would otherwise capture itself, so its window is excluded from capture with
+`SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`: the desktop DC then shows everything except the
+overlay, and there is no feedback loop. Whole-number scaling with a rounded source rectangle keeps
+each magnified pixel an exact copy of one source pixel. On older systems the effect falls back to the
+Windows Magnification API: a magnifier control covers the virtual screen, `MagSetWindowFilterList()`
+excludes the effect's own window, and `MagSetWindowSource()` is pointed at the region to show.
+In both paths the view's top-left corner is pinned to the cursor
+(`sourceLeft = cursor - (cursor - viewLeft) / factor`) so the pointer never moves relative to the
+content underneath it. The Magnification API path requires Windows 8 or later; on older systems the
+effect reports that it is unavailable instead of starting.
 
 ### Window and tab controls
 

@@ -138,7 +138,7 @@ OnExit((*) => (
     Logger.Info("Application shutting down"),
     CloudSyncCoordinator.Shutdown(),
     WindowHole.Stop(),
-    Spotlight.Stop(),
+        Spotlight.Stop(true),
     Zoom.Stop(),
     MouseControl.Stop(),
     DeactivateShiftLayer(),

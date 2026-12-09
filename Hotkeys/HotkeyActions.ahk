@@ -28,11 +28,19 @@ DeactivateShiftLayer(*) {
 }
 
 CopyAsPlainTextAndAddToHistory() {
+    static tipNumber := 8
+    static hideTip := () => ToolTip(,,, tipNumber)
     AppState.IgnoreNextClipChange := true
-    text := ClipboardHelper.CopyAsPlainText()
-    AppState.IgnoreNextClipChange := false
-    if text != ""
-        HistoryManager.Add(text, "Plain Text Copy")
+    try
+        text := ClipboardHelper.CopyAsPlainText()
+    finally
+        AppState.IgnoreNextClipChange := false
+    if text == ""
+        return
+
+    ToolTip(Lang("MSG_COPIED"),,, tipNumber)
+    SetTimer(hideTip, -600)
+    HistoryManager.Add(text, "Plain Text Copy")
 }
 
 ChangeCaseOfLastCopy() {

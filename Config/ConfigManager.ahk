@@ -147,6 +147,7 @@ class ConfigManager {
         spotlightActivation := StrLower(Trim(IniRead(cfg, "Spotlight", "activation", "toggle")))
         AppState.SpotlightActivation := _IsAllowedValue(spotlightActivation, AppState.SpotlightActivations)
             ? spotlightActivation : "toggle"
+        AppState.SpotlightAnimation := IniRead(cfg, "Spotlight", "animation", "1") != "0"
 
         AppState.SpotlightUpdateInterval := Clamp(
             IsNumber(IniRead(cfg, "Spotlight", "updateInterval", "16"))
@@ -265,6 +266,7 @@ class ConfigManager {
         IniWrite(AppState.SpotlightDarkness, cfg, "Spotlight", "darkness")
         IniWrite(AppState.SpotlightShape, cfg, "Spotlight", "shape")
         IniWrite(AppState.SpotlightActivation, cfg, "Spotlight", "activation")
+        IniWrite(AppState.SpotlightAnimation ? "1" : "0", cfg, "Spotlight", "animation")
         IniWrite(AppState.SpotlightUpdateInterval, cfg, "Spotlight", "updateInterval")
 
         ; ---- Dynamic Zoom ----

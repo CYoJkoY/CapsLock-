@@ -201,7 +201,24 @@ Check(HotkeyRegistry.GetDisplayKey("fileDelete") == "CapsLock + Shift + D",
     "file deletion should default to CapsLock + Shift + D")
 Check(HotkeyRegistry.GetDisplayKey("tempFolder") == "CapsLock + Alt + Q",
     "legacy custom-binding defaults should remain readable")
-for id in ["pandoc", "tempFolder", "imageTools", "spotlight", "zoom", "opacityIncrease", "opacityDecrease", "ghost"] {
+for id in ["spotlight", "zoom"] {
+    Check(!HotkeyRegistry.GetDefinition(id).HasProp("paletteOnly"), "visual shortcut should be direct: " id)
+    Check(HotkeyRegistry._active.Has(id), "visual shortcut must register by default: " id)
+}
+Check(HotkeyRegistry.GetSuffix("spotlight") == "g", "spotlight should default to G")
+Check(HotkeyRegistry.GetSuffix("zoom") == "z", "zoom should default to Z")
+Check(HotkeyRegistry.Deserialize("spotlight=o|zoom=z|killProcess=+k")["killProcess"] == "+k",
+    "visual migration must preserve unrelated custom bindings")
+migrated := HotkeyRegistry.Deserialize("spotlight=o|zoom=z|killProcess=g|gotoLine=z")
+Check(migrated["killProcess"] == "g" && migrated["gotoLine"] == "z",
+    "new defaults must not displace existing custom bindings")
+Check(migrated["spotlight"] == "o" && migrated["zoom"] == "+z",
+    "conflicting new defaults should fall back to free visual combinations")
+Check(!HotkeyRegistry.Deserialize("spotlight=o|zoom=z").Has("spotlight"), "old O placeholder should migrate to G")
+Check(HotkeyRegistry.Deserialize("version=2|spotlight=o")["spotlight"] == "o",
+    "explicit O binding in the new format must remain O")
+Check(HotkeyRegistry.Deserialize("spotlight=!g")["spotlight"] == "!g", "custom spotlight binding must survive")
+for id in ["pandoc", "tempFolder", "imageTools", "opacityIncrease", "opacityDecrease", "ghost"] {
     definition := HotkeyRegistry.GetDefinition(id)
     Check(definition.HasProp("paletteOnly"), "low-frequency action should use the command palette: " id)
     Check(!HotkeyRegistry._active.Has(id), "palette-only action must not register a default hotkey: " id)

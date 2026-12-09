@@ -51,6 +51,11 @@ class Spotlight {
     static HoleSignature := ""
     static HoleRegionX := 0
     static HoleRegionY := 0
+    static ScreenRegion := 0
+    static ViewX := 0
+    static ViewY := 0
+    static ViewW := 0
+    static ViewH := 0
 
     static FeatherHdc := 0
     static FeatherBitmap := 0
@@ -60,6 +65,17 @@ class Spotlight {
 
     static BlendBuffer := ""
     static PointZero := ""
+
+    static Progress := 1.0
+    static TransitionFrom := 0
+    static TransitionTo := 1
+    static TransitionStart := 0
+    static TransitionDuration := 200
+    static AnimHdc := 0
+    static AnimBitmap := 0
+    static AnimPrevious := 0
+    static AnimWidth := 0
+    static AnimHeight := 0
 
     ; Corner radius of the rounded shape, as a fraction of its half-size.
     static RoundedCornerRatio := 0.45
@@ -82,6 +98,7 @@ class Spotlight {
             shape := "circle"
 
         interval := Clamp(this._Int(AppState.SpotlightUpdateInterval, 16), 8, 100)
+        animated := AppState.SpotlightAnimation ? true : false
 
         return {
             radius: radius,
@@ -89,6 +106,7 @@ class Spotlight {
             darkness: darkness,
             shape: shape,
             interval: interval,
+            animated: animated,
             alpha: Round(darkness / 100 * 255),
             outer: radius + softness
         }
@@ -135,7 +153,19 @@ class Spotlight {
     static Start(*) {
         if this.Active
             return
+        context := CursorFx.EnterPhysicalCoordinates()
+        try
+            this._Start()
+        finally
+            CursorFx.RestoreCoordinates(context)
+    }
 
+    static _Start() {
+        if IsObject(this.DimGui) {
+            this.Active := true
+            this._Transition(1)
+            return
+        }
         cfg := this.Config()
 
         vx := 0
@@ -147,13 +177,6 @@ class Spotlight {
         if (vw <= 0 || vh <= 0)
             return
 
-        ; The two cursor effects would fight over the same pixels.
-        try {
-            if Zoom.IsActive()
-                Zoom.Stop()
-        } catch {
-        }
-
         outer := cfg.outer
         side := outer * 2
 
@@ -164,6 +187,8 @@ class Spotlight {
         try {
             dim := CursorFx.CreateOverlay("+E0x80000")
             dim.BackColor := "0x000000"
+            CursorFx.SetCaptureExcluded(dim.Hwnd, CursorFx.CanExcludeFromCapture())
+            CursorFx.SetAlpha(dim.Hwnd, 0)
             dim.Show("x" vx " y" vy " w" vw " h" vh " NoActivate")
         } catch {
             try {
@@ -174,18 +199,19 @@ class Spotlight {
             return
         }
 
-        CursorFx.SetAlpha(dim.Hwnd, cfg.alpha)
-
         this.DimGui := dim
         this.FeatherGui := ""
         this.ActiveCfg := cfg
         this.LastX := ""
         this.LastY := ""
+        this.ViewW := 0
+        this.ViewH := 0
 
         if (cfg.softness > 0) {
             feather := ""
             try {
                 feather := CursorFx.CreateOverlay("+E0x80000")
+                CursorFx.SetCaptureExcluded(feather.Hwnd, CursorFx.CanExcludeFromCapture())
                 feather.Show("x" (vx - side) " y" vy " w" side " h" side " NoActivate")
             } catch {
                 feather := ""
@@ -200,23 +226,44 @@ class Spotlight {
         }
 
         this.Active := true
+        this.Progress := cfg.animated ? 0.0 : 1.0
+        this._Transition(1)
         this.TimerCallback := ObjBindMethod(this, "_Tick")
         SetTimer(this.TimerCallback, cfg.interval)
         this._Update(true)
+        CursorFx.SetAlpha(dim.Hwnd, cfg.alpha)
+        Zoom.SyncSpotlight(true)
     }
 
     ; Tear the effect down. Nothing underneath the overlay was ever modified,
     ; so removing the two windows fully restores the desktop.
-    static Stop(*) {
+    static Stop(immediate := false) {
+        if immediate {
+            this._Destroy()
+            return
+        }
+
         if !this.Active
             return
 
+        cfg := IsObject(this.ActiveCfg) ? this.ActiveCfg : this.Config()
+        this.Active := false
+        if cfg.animated {
+            this._Transition(0)
+            return
+        }
+
+        this._Destroy()
+    }
+
+    static _Destroy() {
         try {
             if IsObject(this.TimerCallback)
                 SetTimer(this.TimerCallback, 0)
         } catch {
         }
         this.TimerCallback := ""
+        this.TransitionStart := 0
 
         if IsObject(this.FeatherGui) {
             try this.FeatherGui.Destroy()
@@ -233,6 +280,7 @@ class Spotlight {
         }
 
         this._DestroyFeatherBitmap()
+        this._DestroyAnimationSurface()
 
         if this.HoleRegion {
             try DllCall("gdi32\DeleteObject", "Ptr", this.HoleRegion)
@@ -241,20 +289,32 @@ class Spotlight {
             this.HoleRegion := 0
             this.HoleSignature := ""
         }
+        if this.ScreenRegion
+            DllCall("gdi32\DeleteObject", "Ptr", this.ScreenRegion)
+        this.ScreenRegion := 0
 
         this.Active := false
         this.ActiveCfg := ""
         this.LastX := ""
         this.LastY := ""
+        Zoom.SyncSpotlight()
     }
 
     ; Re-apply the current settings without blinking the effect off and on.
     static Refresh(*) {
-        if !this.Active
+        if !IsObject(this.DimGui)
             return
 
         cfg := this.Config()
         this.ActiveCfg := cfg
+        if !cfg.animated {
+            this.Progress := this.Active ? 1.0 : 0.0
+            this.TransitionStart := 0
+            if !this.Active {
+                this._Destroy()
+                return
+            }
+        }
 
         ; Force the cached hole region to be rebuilt with the new geometry.
         this.HoleSignature := ""
@@ -276,6 +336,7 @@ class Spotlight {
             if !IsObject(this.FeatherGui) {
                 try {
                     this.FeatherGui := CursorFx.CreateOverlay("+E0x80000")
+                    CursorFx.SetCaptureExcluded(this.FeatherGui.Hwnd, CursorFx.CanExcludeFromCapture())
                 } catch {
                     this.FeatherGui := ""
                 }
@@ -299,6 +360,7 @@ class Spotlight {
         }
 
         this._Update(true)
+        Zoom.SyncSpotlight(true)
     }
 
     ; -----------------------------------------------------------------------
@@ -306,7 +368,7 @@ class Spotlight {
     ; -----------------------------------------------------------------------
 
     static _Tick(*) {
-        if !this.Active {
+        if !IsObject(this.DimGui) {
             try {
                 if IsObject(this.TimerCallback)
                     SetTimer(this.TimerCallback, 0)
@@ -323,15 +385,55 @@ class Spotlight {
     }
 
     static _Update(force := false) {
-        if !this.Active
+        if !IsObject(this.DimGui)
             return
+        context := CursorFx.EnterPhysicalCoordinates()
+        try
+            this._UpdatePhysical(force)
+        finally
+            CursorFx.RestoreCoordinates(context)
+    }
 
+    static _Transition(target) {
+        this._AdvanceTransition()
+        this.TransitionFrom := this.Progress
+        this.TransitionTo := target
+        this.TransitionStart := this.Progress == target ? 0 : A_TickCount
+    }
+
+    static _AdvanceTransition() {
+        if !this.TransitionStart
+            return false
+        fraction := Min(1.0, (A_TickCount - this.TransitionStart) / this.TransitionDuration)
+        eased := fraction * fraction * (3 - 2 * fraction)
+        this.Progress := this.TransitionFrom + (this.TransitionTo - this.TransitionFrom) * eased
+        if fraction >= 1
+            this.TransitionStart := 0
+        return true
+    }
+
+    static _UpdatePhysical(force) {
+        transitioning := this._AdvanceTransition()
+        if !this.Active && !this.TransitionStart {
+            this._Destroy()
+            return
+        }
         if !CursorFx.CursorPos(&mx, &my)
             return
 
+        CursorFx.VirtualScreen(&vx, &vy, &vw, &vh)
+        resized := vx != this.ViewX || vy != this.ViewY || vw != this.ViewW || vh != this.ViewH
+        if resized {
+            this.ViewX := vx, this.ViewY := vy, this.ViewW := vw, this.ViewH := vh
+            this.DimGui.Move(vx, vy, vw, vh)
+            if this.ScreenRegion
+                DllCall("gdi32\DeleteObject", "Ptr", this.ScreenRegion)
+            this.ScreenRegion := DllCall("gdi32\CreateRectRgn", "Int", 0, "Int", 0, "Int", vw, "Int", vh, "Ptr")
+        }
+
         ; Frame pacing: an idle cursor produces no work at all, so leaving the
         ; effect on costs nothing while the pointer is still.
-        if (!force && mx == this.LastX && my == this.LastY)
+        if (!force && !resized && !transitioning && mx == this.LastX && my == this.LastY)
             return
 
         this.LastX := mx
@@ -339,9 +441,16 @@ class Spotlight {
 
         cfg := IsObject(this.ActiveCfg) ? this.ActiveCfg : this.Config()
         outer := cfg.outer
+        if this.Progress < 1 {
+            dx := Max(Abs(mx - vx), Abs(vx + vw - mx))
+            dy := Max(Abs(my - vy), Abs(vy + vh - my))
+            full := Ceil(Sqrt(dx * dx + dy * dy) * cfg.outer / cfg.radius) + cfg.outer
+            outer := Round(cfg.outer + (full - cfg.outer) * (1 - this.Progress))
+        }
 
         if IsObject(this.DimGui) {
-            region := this._BuildDimRegion(mx, my, cfg)
+            geometry := {outer: outer, shape: cfg.shape}
+            region := this._BuildDimRegion(mx, my, geometry)
 
             if region {
                 applied := false
@@ -363,11 +472,82 @@ class Spotlight {
         }
 
         if IsObject(this.FeatherGui) {
-            try
+            if outer != cfg.outer
+                this._DrawTransitionFeather(mx, my, outer)
+            else if transitioning || force || resized
+                this._PresentFeather(this.FeatherHdc, mx - outer, my - outer, outer * 2, outer * 2)
+            else
                 this.FeatherGui.Move(mx - outer, my - outer)
-            catch {
-            }
         }
+        if !this.TransitionStart && this.Active && this.AnimHdc
+            this._DestroyAnimationSurface()
+    }
+
+    static OverlayWindows() {
+        windows := []
+        if IsObject(this.DimGui)
+            windows.Push(this.DimGui.Hwnd)
+        if IsObject(this.FeatherGui)
+            windows.Push(this.FeatherGui.Hwnd)
+        return windows
+    }
+
+    static _PresentFeather(hdc, x, y, width, height) {
+        point := Buffer(8), size := Buffer(8)
+        NumPut("Int", x, "Int", y, point)
+        NumPut("Int", width, "Int", height, size)
+        return DllCall("user32\UpdateLayeredWindow", "Ptr", this.FeatherGui.Hwnd,
+            "Ptr", 0, "Ptr", point, "Ptr", size, "Ptr", hdc, "Ptr", this.PointZero,
+            "UInt", 0, "Ptr", this.BlendBuffer, "UInt", 2, "Int")
+    }
+
+    static _DrawTransitionFeather(mx, my, outer) {
+        if !this._EnsureAnimationSurface()
+            return
+        left := Max(this.ViewX, mx - outer), top := Max(this.ViewY, my - outer)
+        width := Min(this.ViewX + this.ViewW, mx + outer) - left
+        height := Min(this.ViewY + this.ViewH, my + outer) - top
+        if width <= 0 || height <= 0
+            return
+        DllCall("gdi32\IntersectClipRect", "Ptr", this.AnimHdc, "Int", 0, "Int", 0, "Int", width, "Int", height)
+        DllCall("gdi32\SetStretchBltMode", "Ptr", this.AnimHdc, "Int", 3)
+        DllCall("gdi32\StretchBlt", "Ptr", this.AnimHdc,
+            "Int", mx - outer - left, "Int", my - outer - top, "Int", outer * 2, "Int", outer * 2,
+            "Ptr", this.FeatherHdc, "Int", 0, "Int", 0, "Int", this.FeatherSide, "Int", this.FeatherSide,
+            "UInt", 0x00CC0020)
+        DllCall("gdi32\SelectClipRgn", "Ptr", this.AnimHdc, "Ptr", 0)
+        this._PresentFeather(this.AnimHdc, left, top, width, height)
+    }
+
+    static _EnsureAnimationSurface() {
+        if this.AnimHdc && this.AnimWidth == this.ViewW && this.AnimHeight == this.ViewH
+            return true
+        this._DestroyAnimationSurface()
+        header := Buffer(40, 0), bits := 0
+        NumPut("UInt", 40, "Int", this.ViewW, "Int", -this.ViewH,
+            "UShort", 1, "UShort", 32, header)
+        this.AnimHdc := DllCall("gdi32\CreateCompatibleDC", "Ptr", 0, "Ptr")
+        this.AnimBitmap := DllCall("gdi32\CreateDIBSection", "Ptr", this.AnimHdc,
+            "Ptr", header, "UInt", 0, "Ptr*", &bits, "Ptr", 0, "UInt", 0, "Ptr")
+        if !this.AnimHdc || !this.AnimBitmap {
+            this._DestroyAnimationSurface()
+            return false
+        }
+        this.AnimPrevious := DllCall("gdi32\SelectObject", "Ptr", this.AnimHdc, "Ptr", this.AnimBitmap, "Ptr")
+        this.AnimWidth := this.ViewW, this.AnimHeight := this.ViewH
+        return true
+    }
+
+    static _DestroyAnimationSurface() {
+        if this.AnimHdc {
+            if this.AnimPrevious
+                DllCall("gdi32\SelectObject", "Ptr", this.AnimHdc, "Ptr", this.AnimPrevious)
+            DllCall("gdi32\DeleteDC", "Ptr", this.AnimHdc)
+        }
+        if this.AnimBitmap
+            DllCall("gdi32\DeleteObject", "Ptr", this.AnimBitmap)
+        this.AnimHdc := 0, this.AnimBitmap := 0, this.AnimPrevious := 0
+        this.AnimWidth := 0, this.AnimHeight := 0
     }
 
     ; -----------------------------------------------------------------------
@@ -417,13 +597,12 @@ class Spotlight {
         if !this.HoleRegion
             return 0
 
-        screen := DllCall("gdi32\CreateRectRgn", "Int", 0, "Int", 0, "Int", vw, "Int", vh, "Ptr")
+        screen := this.ScreenRegion
         if !screen
             return 0
 
         combined := DllCall("gdi32\CreateRectRgn", "Int", 0, "Int", 0, "Int", 0, "Int", 0, "Ptr")
         if !combined {
-            DllCall("gdi32\DeleteObject", "Ptr", screen)
             return 0
         }
 
@@ -436,8 +615,6 @@ class Spotlight {
             "Int", 4,
             "Int"
         )
-        DllCall("gdi32\DeleteObject", "Ptr", screen)
-
         return combined
     }
 

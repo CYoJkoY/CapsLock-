@@ -114,12 +114,13 @@ class AppState {
     ; state is only visible for the lifetime of the OSD toast.
     static AlwaysOnTopIndicator := true
 
-    ; --- Spotlight (CapsLock + O) ---
+    ; --- Spotlight (CapsLock + G) ---
     static SpotlightRadius := 180          ; clear radius in px (40 - 900)
     static SpotlightSoftness := 60         ; feather width in px (0 - 250)
     static SpotlightDarkness := 55         ; dim opacity in % (5 - 95)
     static SpotlightShape := "circle"      ; circle | rounded | square
     static SpotlightActivation := "toggle" ; hold | toggle
+    static SpotlightAnimation := true
     static SpotlightUpdateInterval := 16   ; cursor tracking period in ms
 
     static SpotlightShapes := ["circle", "rounded", "square"]

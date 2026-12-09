@@ -1,0 +1,206 @@
+#Requires AutoHotkey v2.0
+#SingleInstance Off
+
+#Include "..\Config\Globals.ahk"
+#Include "..\Core\CursorFx.ahk"
+#Include "..\Core\Spotlight.ahk"
+#Include "..\Core\Zoom.ahk"
+
+Clamp(value, minimum, maximum) => Min(maximum, Max(minimum, value))
+Lang(key, fallback := "") => fallback != "" ? fallback : key
+ShowToolTip(message, *) => FileAppend(message "`n", "*")
+
+global Checks := 0
+global Backdrop := ""
+global OriginalX := 0, OriginalY := 0
+CursorFx.CursorPos(&OriginalX, &OriginalY)
+OnExit(Cleanup)
+
+Check(condition, message) {
+    global Checks
+    Checks += 1
+    if !condition
+        throw Error(message)
+}
+
+Cleanup(*) {
+    global Backdrop, OriginalX, OriginalY
+    Spotlight.Stop(true)
+    Zoom.Stop()
+    if IsObject(Backdrop)
+        Backdrop.Destroy()
+    DllCall("user32\SetCursorPos", "Int", OriginalX, "Int", OriginalY)
+}
+
+GdiObjects() => DllCall("user32\GetGuiResources", "Ptr", DllCall("GetCurrentProcess", "Ptr"), "UInt", 0)
+
+IsAbove(upper, lower) {
+    current := DllCall("user32\GetWindow", "Ptr", lower, "UInt", 3, "Ptr")
+    while current {
+        if current == upper
+            return true
+        current := DllCall("user32\GetWindow", "Ptr", current, "UInt", 3, "Ptr")
+    }
+    return false
+}
+
+HostPixel(x, y) {
+    return DllCall("gdi32\GetPixel", "Ptr", Zoom.FrameHdc, "Int", x, "Int", y, "UInt")
+}
+
+; SetCursorPos() works in the caller's DPI awareness context, while the
+; effects read GetPhysicalCursorPos(). Pin the pointer in the physical
+; coordinate space and return where it actually landed.
+ParkCursor(x, y, &actualX, &actualY) {
+    context := CursorFx.EnterPhysicalCoordinates()
+    try {
+        DllCall("user32\SetCursorPos", "Int", x, "Int", y)
+        Sleep(30)
+        CursorFx.CursorPos(&actualX, &actualY)
+    } finally {
+        CursorFx.RestoreCoordinates(context)
+    }
+}
+
+try {
+    context := CursorFx.EnterPhysicalCoordinates()
+    try {
+        Backdrop := Gui("+AlwaysOnTop -Caption -DPIScale +ToolWindow")
+        Backdrop.BackColor := "FFFFFF"
+        Backdrop.AddText("x140 y0 w1 h300 Background000000")
+        Backdrop.AddText("x141 y0 w1 h300 BackgroundFF0000")
+        Backdrop.AddText("x142 y0 w1 h300 BackgroundFFFFFF")
+        Backdrop.AddText("x0 y150 w300 h1 Background0000FF")
+        Backdrop.Show("x0 y0 w300 h300 NoActivate")
+    } finally {
+        CursorFx.RestoreCoordinates(context)
+    }
+    ParkCursor(150, 150, &cursorX, &cursorY)
+    Sleep(100)
+    baseline := GdiObjects()
+    AppState.SpotlightRadius := 80
+    AppState.SpotlightSoftness := 20
+    AppState.SpotlightAnimation := false
+
+    Zoom.Start()
+    Check(Zoom.Active, "zoom starts")
+    Spotlight.Start()
+    Check(Zoom.Active && Spotlight.Active, "zoom then spotlight coexist")
+    Check(Spotlight.OverlayWindows().Length == 2, "both spotlight layers exist")
+    Check(IsAbove(Spotlight.DimGui.Hwnd, Zoom.HostGui.Hwnd), "spotlight dim layer is above zoom")
+    Spotlight.Stop()
+    Check(Zoom.Active && !Spotlight.Active && Spotlight.OverlayWindows().Length == 0,
+        "closing spotlight leaves zoom running")
+
+    ; The pixel checks aim at a fixed pattern under the pointer, so they need
+    ; the pointer to be where the test asked for it. A locked or virtualised
+    ; session can refuse the move; the remaining checks do not depend on it.
+    pointerPlaced := Abs(cursorX - 150) <= 2 && Abs(cursorY - 150) <= 2
+    if Zoom.PixelScaling && pointerPlaced {
+        ParkCursor(150, 150, &cursorX, &cursorY)
+        Zoom._Update(true)
+        Sleep(60)
+        Zoom._Update(true)
+        for factor in [2, 3, 5, 16] {
+            AppState.ZoomFactor := factor
+            Zoom.Refresh()
+            Zoom._SourceRect(cursorX, cursorY, factor, &left, &top, &width, &height)
+            for pixel in [{source: 140, color: 0x000000}, {source: 141, color: 0x0000FF}, {source: 142, color: 0xFFFFFF}] {
+                screenX := (pixel.source - left) * factor
+                screenY := (145 - top) * factor
+                if screenX < 0 || screenY < 0
+                    continue
+                loop factor
+                    Check(HostPixel(screenX + A_Index - 1, screenY) == pixel.color,
+                        Format("integer scaling at {}x ({}, {}) expected {:06X}, got {:06X}; view {}x{}, source {},{}; cursor {},{}; actual factor {}", factor,
+                            screenX + A_Index - 1, screenY, pixel.color, HostPixel(screenX + A_Index - 1, screenY),
+                            Zoom.ViewW, Zoom.ViewH, left, top, Zoom.LastX, Zoom.LastY, Zoom.ActiveCfg.factor))
+            }
+        }
+        AppState.ZoomFactor := 3
+        Zoom.Refresh()
+        Zoom.LastFrame := A_TickCount - 100
+        previousFrame := Zoom.LastFrame
+        Zoom._Update()
+        Check(Zoom.LastFrame > previousFrame, "stationary cursor still refreshes the desktop")
+        oldColor := HostPixel(150, 30)
+        Backdrop.BackColor := "00FF00"
+        Sleep(100)
+        Zoom._Update(true)
+        Check(HostPixel(150, 30) != oldColor, "stationary zoom displays changing content")
+        Backdrop.BackColor := "FFFFFF"
+        FileAppend("PASS: exact magnified pixel colors and live refresh`n", "*")
+    } else if !Zoom.PixelScaling {
+        FileAppend("SKIP: pixel scaling requires Windows 10 2004 or later`n", "*")
+    } else {
+        FileAppend("SKIP: pixel scaling needs the pointer at 150,150, it is at " cursorX "," cursorY "`n", "*")
+    }
+    Zoom.Stop()
+    Spotlight.Start()
+    Zoom.Start()
+    Check(Zoom.Active && Spotlight.Active, "spotlight then zoom coexist")
+    Zoom.Stop()
+    Check(Spotlight.Active, "closing zoom leaves spotlight running")
+
+    for shape in ["circle", "rounded", "square"] {
+        for softness in [0, 20] {
+            AppState.SpotlightShape := shape
+            AppState.SpotlightSoftness := softness
+            Spotlight.Refresh()
+            Check(Spotlight.Active, "settings refresh keeps spotlight active")
+            Check(Spotlight.OverlayWindows().Length == (softness ? 2 : 1), "softness controls feather lifetime")
+            originalRegion := Spotlight.HoleRegion
+            originalBitmap := Spotlight.FeatherBitmap
+            Spotlight._Update()
+            Check(Spotlight.HoleRegion == originalRegion && Spotlight.FeatherBitmap == originalBitmap,
+                "idle frame reuses region and bitmap")
+            AppState.SpotlightAnimation := true
+            Spotlight.Refresh()
+            Spotlight.Stop()
+            Check(!Spotlight.Active && IsObject(Spotlight.DimGui), "closing animation keeps rendering")
+            Sleep(50)
+            Check(Spotlight.Progress < 1 && Spotlight.Progress > 0, "closing animation expands the hole")
+            Spotlight.Start()
+            Check(Spotlight.Active, "closing animation can reverse")
+            Sleep(250)
+            Check(Spotlight.Progress == 1 && !Spotlight.TransitionStart, "opening animation reaches its endpoint")
+            Check(Spotlight.FeatherBitmap == originalBitmap, "animation reuses the feather bitmap")
+            Check(!Spotlight.AnimHdc, "animation surface is released after opening")
+            Spotlight.Stop()
+            Sleep(250)
+            Check(!IsObject(Spotlight.DimGui) && !Spotlight.AnimHdc && !Spotlight.ScreenRegion,
+                "closing animation releases windows and GDI resources")
+            Spotlight.Start()
+            Sleep(250)
+        }
+    }
+    AppState.SpotlightActivation := "hold"
+    Spotlight.HandleUp()
+    Sleep(250)
+    Check(!Spotlight.Active && !IsObject(Spotlight.DimGui), "hold release closes spotlight")
+    Spotlight.HandleDown()
+    Sleep(40)
+    AppState.SpotlightAnimation := false
+    Spotlight.Refresh()
+    Check(Spotlight.Progress == 1 && !Spotlight.TransitionStart, "disabling animation finishes entry immediately")
+    Spotlight.HandleUp()
+    Check(!IsObject(Spotlight.DimGui), "disabled animation closes immediately")
+
+    AppState.SpotlightAnimation := true
+    Spotlight.Start()
+    Spotlight.Stop(true)
+    Check(!IsObject(Spotlight.DimGui) && Spotlight.TimerCallback == "", "program exit bypasses animation")
+    held := GdiObjects()
+    loop 3 {
+        Spotlight.Start()
+        Spotlight._Update(true)
+        Spotlight.Stop(true)
+    }
+    Check(GdiObjects() == held, "repeated spotlight cycles leak nothing: " (GdiObjects() - held) " per three cycles")
+    Check(GdiObjects() - baseline <= 8, "visual effects keep GDI objects bounded: " (GdiObjects() - baseline) " above baseline")
+    FileAppend("PASS: " Checks " visual-effect checks (" (A_PtrSize * 8) " bit)`n", "*")
+} catch as failure {
+    FileAppend("FAIL: " failure.Message " at " failure.Line "`n" failure.Stack "`n", "*")
+    ExitApp(1)
+}
+ExitApp(0)

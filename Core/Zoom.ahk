@@ -81,6 +81,13 @@ class Zoom {
     static HostGui := ""
     static MagHwnd := 0
     static MagInitialized := false
+    static PixelScaling := false
+    static LastFrame := 0
+    static FrameHdc := 0
+    static FrameBitmap := 0
+    static FramePrevious := 0
+    static FrameWidth := 0
+    static FrameHeight := 0
     static ActiveCfg := ""
     static TimerCallback := ""
     static LastX := ""
@@ -165,26 +172,15 @@ class Zoom {
     static Start(*) {
         if this.Active
             return
+        context := CursorFx.EnterPhysicalCoordinates()
+        try
+            this._Start()
+        finally
+            CursorFx.RestoreCoordinates(context)
+    }
 
+    static _Start() {
         cfg := this.Config()
-
-        if !this._EnsureMag() {
-            ShowToolTip(
-                Lang(
-                    "MSG_ZOOM_UNAVAILABLE",
-                    "Dynamic Zoom needs the Windows Magnification API (Windows 8 or later)."
-                ),
-                2800
-            )
-            return
-        }
-
-        ; The two cursor effects would fight over the same pixels.
-        try {
-            if Spotlight.IsActive()
-                Spotlight.Stop()
-        } catch {
-        }
 
         this.ViewW := 0
         this.ViewH := 0
@@ -195,7 +191,7 @@ class Zoom {
         ; black screen at the user.
         host := ""
         try {
-            host := CursorFx.CreateOverlay()
+            host := CursorFx.CreateOverlay("+E0x80000")
             host.BackColor := "0x000000"
 
             offScreen := Format(
@@ -207,7 +203,6 @@ class Zoom {
             ; The magnifier control may only be hosted in a layered window, and
             ; a layered window has to be made opaque explicitly, otherwise the
             ; desktop underneath shows through the magnified image.
-            CursorFx.SetAlpha(host.Hwnd, 255)
         } catch {
             try {
                 if IsObject(host)
@@ -218,9 +213,12 @@ class Zoom {
             return
         }
 
-        mag := this._CreateMagChild(host.Hwnd, this.ViewW, this.ViewH)
+        this.PixelScaling := CursorFx.CanExcludeFromCapture() && CursorFx.SetCaptureExcluded(host.Hwnd, true)
+        if !this.PixelScaling
+            CursorFx.SetAlpha(host.Hwnd, 255)
+        mag := !this.PixelScaling && this._EnsureMag() ? this._CreateMagChild(host.Hwnd, this.ViewW, this.ViewH) : 0
 
-        if !mag {
+        if !mag && !this.PixelScaling {
             try host.Destroy()
             catch {
             }
@@ -239,17 +237,16 @@ class Zoom {
         this.LastY := ""
         this.SourceX := ""
         this.SourceY := ""
+        this.LastFrame := 0
 
         ; Click-through has to be applied to the magnifier control as well: the
         ; host's WS_EX_TRANSPARENT only removes the host from hit-testing, and
         ; the child covers the whole host.
-        this._SetChildClickThrough(mag)
-
-        this._SetTransform(cfg.factor)
-
-        ; Excluding our own window from the magnified image is what removes the
-        ; feedback loop. Without it the view would magnify itself.
-        this._ApplyFilter(host.Hwnd)
+        if mag {
+            this._SetChildClickThrough(mag)
+            this._SetTransform(cfg.factor)
+        }
+        this.SyncSpotlight(true)
 
         this.Active := true
         this.TimerCallback := ObjBindMethod(this, "_Tick")
@@ -292,6 +289,8 @@ class Zoom {
         }
 
         this._ReleaseMag()
+        this._DestroyFrame()
+        this.PixelScaling := false
 
         this.ActiveCfg := ""
         this.LastX := ""
@@ -346,13 +345,21 @@ class Zoom {
     static _Update(force := false) {
         if !this.Active
             return
+        context := CursorFx.EnterPhysicalCoordinates()
+        try
+            this._UpdatePhysical(force)
+        finally
+            CursorFx.RestoreCoordinates(context)
+    }
 
+    static _UpdatePhysical(force) {
         if !CursorFx.CursorPos(&mx, &my)
             return
 
         resized := this._ReadView()
 
-        if (!force && !resized && mx == this.LastX && my == this.LastY)
+        stationary := mx == this.LastX && my == this.LastY
+        if !force && !resized && stationary && (!this.PixelScaling || A_TickCount - this.LastFrame < 32)
             return
 
         this.LastX := mx
@@ -360,12 +367,76 @@ class Zoom {
 
         cfg := IsObject(this.ActiveCfg) ? this.ActiveCfg : this.Config()
 
-        ; The source rectangle is set before the view is moved or resized, so
-        ; the window never shows a frame of the previous view.
-        this._SetSource(mx, my, cfg, force || resized)
-
         if (force || resized)
             this._Layout()
+
+        if this.PixelScaling
+            this._DrawPixels(mx, my, cfg.factor)
+        else
+            this._SetSource(mx, my, cfg, force || resized)
+    }
+
+    static _SourceRect(mx, my, factor, &left, &top, &width, &height) {
+        width := Ceil(this.ViewW / factor)
+        height := Ceil(this.ViewH / factor)
+        left := Clamp(Round(mx - (mx - this.ViewX) / factor), this.ViewX, this.ViewX + this.ViewW - width)
+        top := Clamp(Round(my - (my - this.ViewY) / factor), this.ViewY, this.ViewY + this.ViewH - height)
+    }
+
+    static _DrawPixels(mx, my, factor) {
+        if !this._EnsureFrame()
+            return
+        this._SourceRect(mx, my, factor, &left, &top, &width, &height)
+        hwnd := this.HostGui.Hwnd
+        desktop := DllCall("user32\GetDC", "Ptr", 0, "Ptr")
+        try {
+            if desktop {
+                DllCall("gdi32\SetStretchBltMode", "Ptr", this.FrameHdc, "Int", 3)
+                if !DllCall("gdi32\StretchBlt", "Ptr", this.FrameHdc, "Int", 0, "Int", 0,
+                    "Int", width * factor, "Int", height * factor, "Ptr", desktop,
+                    "Int", left, "Int", top, "Int", width, "Int", height, "UInt", 0x00CC0020)
+                    return
+                point := Buffer(8), size := Buffer(8), origin := Buffer(8, 0)
+                NumPut("Int", this.ViewX, "Int", this.ViewY, point)
+                NumPut("Int", this.ViewW, "Int", this.ViewH, size)
+                if DllCall("user32\UpdateLayeredWindow", "Ptr", hwnd, "Ptr", 0, "Ptr", point,
+                    "Ptr", size, "Ptr", this.FrameHdc, "Ptr", origin, "UInt", 0, "Ptr", 0, "UInt", 4)
+                    this.LastFrame := A_TickCount
+            }
+        } finally {
+            if desktop
+                DllCall("user32\ReleaseDC", "Ptr", 0, "Ptr", desktop)
+        }
+    }
+
+    static _EnsureFrame() {
+        if this.FrameHdc && this.FrameWidth == this.ViewW && this.FrameHeight == this.ViewH
+            return true
+        this._DestroyFrame()
+        header := Buffer(40, 0), bits := 0
+        NumPut("UInt", 40, "Int", this.ViewW, "Int", -this.ViewH, "UShort", 1, "UShort", 32, header)
+        this.FrameHdc := DllCall("gdi32\CreateCompatibleDC", "Ptr", 0, "Ptr")
+        this.FrameBitmap := DllCall("gdi32\CreateDIBSection", "Ptr", this.FrameHdc,
+            "Ptr", header, "UInt", 0, "Ptr*", &bits, "Ptr", 0, "UInt", 0, "Ptr")
+        if !this.FrameHdc || !this.FrameBitmap {
+            this._DestroyFrame()
+            return false
+        }
+        this.FramePrevious := DllCall("gdi32\SelectObject", "Ptr", this.FrameHdc, "Ptr", this.FrameBitmap, "Ptr")
+        this.FrameWidth := this.ViewW, this.FrameHeight := this.ViewH
+        return true
+    }
+
+    static _DestroyFrame() {
+        if this.FrameHdc {
+            if this.FramePrevious
+                DllCall("gdi32\SelectObject", "Ptr", this.FrameHdc, "Ptr", this.FramePrevious)
+            DllCall("gdi32\DeleteDC", "Ptr", this.FrameHdc)
+        }
+        if this.FrameBitmap
+            DllCall("gdi32\DeleteObject", "Ptr", this.FrameBitmap)
+        this.FrameHdc := 0, this.FrameBitmap := 0, this.FramePrevious := 0
+        this.FrameWidth := 0, this.FrameHeight := 0
     }
 
     ; Read the bounding rectangle of every monitor. Returns true when it
@@ -486,19 +557,31 @@ class Zoom {
         }
     }
 
-    static _ApplyFilter(hostHwnd) {
-        if (!this.MagHwnd || !hostHwnd)
-            return false
+    static SyncSpotlight(raise := false) {
+        if !IsObject(this.HostGui)
+            return
+        windows := Spotlight.OverlayWindows()
+        if this.MagHwnd
+            this._ApplyFilter(windows)
+        if raise {
+            for hwnd in windows
+                DllCall("user32\SetWindowPos", "Ptr", hwnd, "Ptr", -1,
+                    "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x13)
+        }
+    }
 
-        exclude := Buffer(A_PtrSize, 0)
-        NumPut("Ptr", hostHwnd, exclude, 0)
+    static _ApplyFilter(windows) {
+        exclude := Buffer((windows.Length + 1) * A_PtrSize)
+        NumPut("Ptr", this.HostGui.Hwnd, exclude)
+        for index, hwnd in windows
+            NumPut("Ptr", hwnd, exclude, index * A_PtrSize)
 
         try
             return DllCall(
                 "magnification\MagSetWindowFilterList",
                 "Ptr", this.MagHwnd,
                 "UInt", this.MW_FILTERMODE_EXCLUDE,
-                "Int", 1,
+                "Int", windows.Length + 1,
                 "Ptr", exclude.Ptr,
                 "Int"
             ) != 0
@@ -506,9 +589,6 @@ class Zoom {
             return false
     }
 
-    ; Scale the source rectangle by the magnification factor. The matrix is a
-    ; 3x3 float matrix with the scale on the diagonal; everything else stays
-    ; zero, so the magnified image is anchored at the client area's origin.
     static _SetTransform(factor) {
         if !this.MagHwnd
             return false
@@ -536,19 +616,7 @@ class Zoom {
         if !this.MagHwnd
             return
 
-        ; Rounded up so the scaled copy always covers the whole client area
-        ; instead of leaving a strip of the (black) host window at the right or
-        ; bottom edge.
-        width := Ceil(this.ViewW / cfg.factor)
-        height := Ceil(this.ViewH / cfg.factor)
-
-        left := Round(mx - (mx - this.ViewX) / cfg.factor)
-        top := Round(my - (my - this.ViewY) / cfg.factor)
-
-        ; Rounding can push the rectangle a pixel past the edge of the desktop;
-        ; pull it back instead of sampling pixels that do not exist.
-        left := Clamp(left, this.ViewX, Max(this.ViewX, this.ViewX + this.ViewW - width))
-        top := Clamp(top, this.ViewY, Max(this.ViewY, this.ViewY + this.ViewH - height))
+        this._SourceRect(mx, my, cfg.factor, &left, &top, &width, &height)
 
         if (!force) {
             if (left == this.SourceX && top == this.SourceY
@@ -563,15 +631,11 @@ class Zoom {
         NumPut("Int", top + height, rect, 12)
 
         applied := false
-        try
-            applied := DllCall(
-                "magnification\MagSetWindowSource",
-                "Ptr", this.MagHwnd,
-                "Ptr", rect.Ptr,
-                "Int"
-            ) != 0
-        catch
-            applied := false
+        if A_PtrSize == 8
+            applied := DllCall("magnification\MagSetWindowSource", "Ptr", this.MagHwnd, "Ptr", rect, "Int")
+        else
+            applied := DllCall("magnification\MagSetWindowSource", "Ptr", this.MagHwnd,
+                "Int", left, "Int", top, "Int", left + width, "Int", top + height, "Int")
 
         if !applied
             return
@@ -586,4 +650,5 @@ class Zoom {
         try
             DllCall("user32\InvalidateRect", "Ptr", this.MagHwnd, "Ptr", 0, "Int", 0)
     }
+
 }
