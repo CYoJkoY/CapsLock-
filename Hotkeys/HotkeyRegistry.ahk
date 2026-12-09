@@ -22,8 +22,8 @@ class HotkeyRegistry {
         {id: "cheatsheetF1", group: "tools", default: "F1", labelKey: "HOTKEY_CHEATSHEET_F1", action: ((*) => HotkeyReferenceGui.Toggle()), legacy: true},
         {id: "settings", group: "tools", default: ",", labelKey: "HOTKEY_SETTINGS", action: ((*) => SettingsGui.Toggle())},
         {id: "imageTools", group: "tools", default: "i", labelKey: "HOTKEY_IMAGE_TOOLS", action: ((*) => ImageToolsGui.Toggle()), paletteOnly: true},
-        {id: "spotlight", group: "visual", default: "o", labelKey: "HOTKEY_SPOTLIGHT", action: ((*) => Spotlight.HandleDown()), release: ((*) => Spotlight.HandleUp()), paletteOnly: true},
-        {id: "zoom", group: "visual", default: "z", labelKey: "HOTKEY_ZOOM", action: ((*) => Zoom.HandleDown()), release: ((*) => Zoom.HandleUp()), paletteOnly: true},
+        {id: "spotlight", group: "visual", default: "g", labelKey: "HOTKEY_SPOTLIGHT", action: ((*) => Spotlight.HandleDown()), release: ((*) => Spotlight.HandleUp())},
+        {id: "zoom", group: "visual", default: "z", labelKey: "HOTKEY_ZOOM", action: ((*) => Zoom.HandleDown()), release: ((*) => Zoom.HandleUp())},
         {id: "windowHole", group: "visual", default: "x", labelKey: "HOTKEY_WINDOW_HOLE", action: ((*) => WindowHole.HandleXDown()), release: ((*) => WindowHole.HandleXUp())},
         {id: "fileDelete", group: "files", default: "+d", labelKey: "HOTKEY_FILE_DELETE", action: ((*) => FileDeleter.ConfirmDelete()), fileOnly: true},
         {id: "quickPhrase", group: "quickphrase", default: "+p", labelKey: "HOTKEY_QUICK_PHRASE", action: ((*) => QuickPhraseHandleHotkey()), quickPhrase: true},
@@ -191,7 +191,7 @@ class HotkeyRegistry {
     }
 
     static Serialize() {
-        values := []
+        values := ["version=2"]
         for definition in this.Definitions
             values.Push(definition.id "=" this.GetSuffix(definition.id))
         return Join(values, "|")
@@ -199,6 +199,7 @@ class HotkeyRegistry {
 
     static Deserialize(serialized) {
         values := Map()
+        legacy := !InStr("|" serialized "|", "|version=2|")
         known := Map()
         for definition in this.Definitions
             known[definition.id] := definition
@@ -211,10 +212,26 @@ class HotkeyRegistry {
             if !known.Has(id) || !this.IsValidSuffix(known[id], suffix)
                 continue
             definition := known[id]
+            if legacy && ((id == "spotlight" && suffix == "o") || (id == "zoom" && suffix == "z"))
+                continue
             if (definition.HasProp("paletteOnly") || definition.HasProp("legacy"))
                 && suffix == this.NormalizeSuffix(definition.default)
                 continue
             values[id] := suffix
+        }
+        if legacy {
+            for id, fallbacks in Map("spotlight", ["o", "+g", "!g", "^g"], "zoom", ["+z", "!z", "^z"]) {
+                if values.Has(id) || this.FindConflict(id, this.GetDefinition(id).default, values) == ""
+                    continue
+                loop 24
+                    fallbacks.Push("^!f" A_Index)
+                for suffix in fallbacks {
+                    if this.FindConflict(id, suffix, values) == "" {
+                        values[id] := suffix
+                        break
+                    }
+                }
+            }
         }
         for definition in this.Definitions {
             if (definition.HasProp("paletteOnly") || definition.HasProp("legacy"))

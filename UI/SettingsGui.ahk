@@ -610,9 +610,9 @@ class SettingsGui {
         cx := this.CONTENT_X
         cw := this.CONTENT_W
 
-        ; Section 1: Spotlight (CapsLock + O)
-        this._AddSectionTitle(myGui, p, cx, 92, Lang("MENU_SPOTLIGHT") . " (CapsLock + O)")
-        this._Reg(p, ThemeHelper.AddSurfaceCard(myGui, cx, 116, cw, 184))
+        ; Section 1: Spotlight
+        this._AddSectionTitle(myGui, p, cx, 92, Lang("MENU_SPOTLIGHT") . " (" . HotkeyRegistry.GetDisplayKey("spotlight") . ")")
+        this._Reg(p, ThemeHelper.AddSurfaceCard(myGui, cx, 116, cw, 228))
 
         this._AddCardLabel(myGui, p, cx + 18, 134, 180, Lang("MENU_SPOTLIGHT_RADIUS") . " (40-900)")
         edSpotRadius := this._AddCardEdit(myGui, p, cx + 206, 132, 84, AppState.SpotlightRadius, "Number")
@@ -661,27 +661,32 @@ class SettingsGui {
         )
         btnTestSpot.OnEvent("Click", (*) => (this.ApplyAll(true), Spotlight.Toggle()))
 
-        ; Section 2: Dynamic Zoom (CapsLock + Z)
-        this._AddSectionTitle(myGui, p, cx, 322, Lang("MENU_ZOOM") . " (CapsLock + Z)")
-        this._Reg(p, ThemeHelper.AddSurfaceCard(myGui, cx, 346, cw, 124))
+        this._Reg(p, ThemeHelper.AddCardDivider(myGui, cx, 296, cw))
+        this.controls["spotAnimation"] := this._AddCardCheckBox(
+            myGui, p, cx + 18, 308, 570, Lang("MENU_SPOTLIGHT_ANIMATION"), AppState.SpotlightAnimation
+        )
 
-        this._AddCardLabel(myGui, p, cx + 18, 364, 240, Lang("MENU_ZOOM_FACTOR") . " (2x - 16x)")
-        edZoomFactor := this._AddCardEdit(myGui, p, cx + 270, 362, 84, AppState.ZoomFactor, "Number")
+        ; Section 2: Dynamic Zoom
+        this._AddSectionTitle(myGui, p, cx, 366, Lang("MENU_ZOOM") . " (" . HotkeyRegistry.GetDisplayKey("zoom") . ")")
+        this._Reg(p, ThemeHelper.AddSurfaceCard(myGui, cx, 390, cw, 124))
+
+        this._AddCardLabel(myGui, p, cx + 18, 408, 240, Lang("MENU_ZOOM_FACTOR") . " (2x - 16x)")
+        edZoomFactor := this._AddCardEdit(myGui, p, cx + 270, 406, 84, AppState.ZoomFactor, "Number")
         this.controls["zoomFactor"] := edZoomFactor
 
-        this._Reg(p, ThemeHelper.AddCardDivider(myGui, cx, 406, cw))
+        this._Reg(p, ThemeHelper.AddCardDivider(myGui, cx, 450, cw))
 
-        this._AddCardLabel(myGui, p, cx + 18, 424, 180, Lang("MENU_ZOOM_ACTIVATION"))
+        this._AddCardLabel(myGui, p, cx + 18, 468, 180, Lang("MENU_ZOOM_ACTIVATION"))
         zoomActIdx := (AppState.ZoomActivation == "hold") ? 1 : 2
         cboZoomAct := this._AddCardCombo(
-            myGui, p, cx + 206, 420, 190,
+            myGui, p, cx + 206, 464, 190,
             [Lang("MENU_ZOOM_ACTIVATION_HOLD"), Lang("MENU_ZOOM_ACTIVATION_TOGGLE")],
             zoomActIdx
         )
         this.controls["zoomActivation"] := cboZoomAct
 
         btnTestZoom := this._AddCardButton(
-            myGui, p, cx + 420, 418, 184, 30,
+            myGui, p, cx + 420, 462, 184, 30,
             Lang("MENU_ZOOM_TOGGLE"),
             "tonal"
         )
@@ -1078,6 +1083,9 @@ class SettingsGui {
         if c.Has("spotActivation") {
             AppState.SpotlightActivation := (c["spotActivation"].Value == 1) ? "hold" : "toggle"
         }
+
+        if c.Has("spotAnimation")
+            AppState.SpotlightAnimation := c["spotAnimation"].Value == 1
 
         Spotlight.Refresh()
 

@@ -107,6 +107,28 @@ class CursorFx {
             return false
     }
 
+    static SetCaptureExcluded(hwnd, excluded) {
+        try
+            return DllCall("user32\SetWindowDisplayAffinity", "Ptr", hwnd,
+                "UInt", excluded ? 0x11 : 0, "Int") != 0
+        catch
+            return false
+    }
+
+    static CanExcludeFromCapture() => VerCompare(A_OSVersion, "10.0.19041") >= 0
+
+    static EnterPhysicalCoordinates() {
+        try
+            return DllCall("user32\SetThreadDpiAwarenessContext", "Ptr", -4, "Ptr")
+        catch
+            return 0
+    }
+
+    static RestoreCoordinates(context) {
+        if context
+            DllCall("user32\SetThreadDpiAwarenessContext", "Ptr", context, "Ptr")
+    }
+
     ; --- Regions ----------------------------------------------------------
 
     ; Region covering one of the supported cut-out shapes.

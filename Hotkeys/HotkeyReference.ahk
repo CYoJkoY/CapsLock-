@@ -248,6 +248,18 @@ class HotkeyReference {
             },
 
             ; Visual effects
+            {
+                cat: "CHEAT_CAT_VISUAL",
+                keys: HotkeyRegistry.GetDisplayKey("spotlight"),
+                desc: "HOTKEY_SPOTLIGHT",
+                action: ((*) => Spotlight.Toggle())
+            },
+            {
+                cat: "CHEAT_CAT_VISUAL",
+                keys: HotkeyRegistry.GetDisplayKey("zoom"),
+                desc: "HOTKEY_ZOOM",
+                action: ((*) => Zoom.Toggle())
+            },
             ; Browser tabs
             {
                 cat: "CHEAT_CAT_TABS",
