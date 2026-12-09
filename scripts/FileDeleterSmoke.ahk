@@ -118,7 +118,14 @@ for required in [0x4, 0x10, 0x400]
         Fail("OperationFlags is missing a silent/no-confirm/no-error flag: " Format("{:#x}", required))
 
 ; 3) Real permanent delete of files created by this script.
-tempDir := A_Temp "\CapsLockDeleteSmoke_" A_TickCount
+testRoot := EnvGet("CAPSLOCK_DELETE_TEST_ROOT")
+if testRoot == ""
+    testRoot := A_Temp "\CapsLockDeleteSmoke_" A_TickCount
+nativePath := A_ScriptDir "\..\lib\FileDeleter-" (A_PtrSize == 8 ? "x64" : "x86") ".dll"
+if EnvGet("CAPSLOCK_DELETE_NO_NATIVE") != "1" && FileExist(nativePath)
+    if !FileDeleter.LoadNativeLibrary(nativePath)
+        Fail("could not load the native batch deletion helper")
+tempDir := testRoot "\files"
 DirCreate(tempDir)
 paths := []
 Loop 2 {
@@ -126,13 +133,12 @@ Loop 2 {
     FileAppend("smoke", path)
     paths.Push(path)
 }
-
 result := FileDeleter.DeletePaths(paths)
 for path in paths
     if FileExist(path)
-        Fail("IFileOperation left a file behind: " path)
+        Fail("DeletePaths left a file behind: " path)
 if !result
-    Fail("DeletePaths reported failure after a successful deletion (GetAnyOperationsAborted slot)")
+    Fail("DeletePaths reported failure after a successful deletion")
 
 try DirDelete(tempDir)
 
@@ -179,7 +185,7 @@ probeGui.Destroy()
 
 ; 7) The kernel fast path removes a whole folder tree, including read-only
 ;    entries, without queuing one shell item per file.
-treeDir := A_Temp "\CapsLockDeleteSmokeTree_" A_TickCount
+treeDir := testRoot "\tree"
 Loop 3 {
     sub := treeDir "\sub" A_Index
     DirCreate(sub)
@@ -193,20 +199,26 @@ if DirExist(treeDir)
     Fail("the native tree walk left a folder behind: " treeDir)
 
 ; 8) A reparse point is removed as a link; its target must survive.
-linkTarget := A_Temp "\CapsLockDeleteSmokeTarget_" A_TickCount
+linkTarget := testRoot "\target"
 DirCreate(linkTarget)
 FileAppend("keep", linkTarget "\keep.txt")
-linkPath := A_Temp "\CapsLockDeleteSmokeLink_" A_TickCount
-RunWait(A_ComSpec ' /c mklink /J "' linkPath '" "' linkTarget '"', , "Hide")
-if DirExist(linkPath) {
-    if !FileDeleter.DeletePaths([linkPath])
-        Fail("DeletePaths failed on a junction")
-    if DirExist(linkPath)
-        Fail("the junction itself was not removed")
-    if !FileExist(linkTarget "\keep.txt")
-        Fail("deleting a junction removed its target contents")
-}
-try DirDelete(linkTarget, true)
+linkTree := testRoot "\link-tree"
+DirCreate(linkTree)
+linkPath := linkTree "\junction"
+command := "New-Item -ItemType Junction -Path '" StrReplace(linkPath, "'", "''")
+    . "' -Value '" StrReplace(linkTarget, "'", "''") "' -ErrorAction Stop | Out-Null"
+if RunWait('pwsh.exe -NoProfile -NonInteractive -Command "' command '"', , "Hide") != 0
+    Fail("could not create the test junction")
+if !DirExist(linkPath)
+    Fail("the test junction is missing")
+if !FileDeleter.DeletePaths([linkTree])
+    Fail("DeletePaths failed on a junction")
+if DirExist(linkPath)
+    Fail("the junction itself was not removed")
+if !FileExist(linkTarget "\keep.txt")
+    Fail("deleting a junction removed its target contents")
+FileDelete(linkTarget "\keep.txt")
+DirDelete(linkTarget)
 
 ; 9) Paths that must never be accepted: relative names and volume roots.
 if FileDeleter.DeletePaths([SubStr(A_ScriptDir, 1, 2) "\"])
@@ -214,16 +226,106 @@ if FileDeleter.DeletePaths([SubStr(A_ScriptDir, 1, 2) "\"])
 
 ; 10) A file held open without delete sharing cannot be removed; the failure
 ;     must be reported instead of being swallowed.
-lockedPath := A_Temp "\CapsLockDeleteSmokeLocked_" A_TickCount ".txt"
+lockedPath := testRoot "\locked.txt"
 FileAppend("smoke", lockedPath)
 lockedHandle := DllCall("CreateFileW", "WStr", lockedPath, "UInt", 0x80000000,
     "UInt", 0, "Ptr", 0, "UInt", 3, "UInt", 0, "Ptr", 0, "Ptr")
-lockedResult := FileDeleter.DeletePaths([lockedPath])
-if (lockedHandle != -1)
+if lockedHandle == -1
+    Fail("could not open an exclusive handle to the test file")
+try {
+    lockedResult := FileDeleter.DeletePaths([lockedPath])
+} finally {
     DllCall("CloseHandle", "Ptr", lockedHandle)
+}
 if lockedResult
     Fail("DeletePaths reported success for a file locked without delete sharing")
-try FileDelete(lockedPath)
+sharedHandle := DllCall("CreateFileW", "WStr", lockedPath, "UInt", 0x80000000,
+    "UInt", 7, "Ptr", 0, "UInt", 3, "UInt", 0, "Ptr", 0, "Ptr")
+if sharedHandle == -1
+    Fail("could not open a delete-sharing handle to the test file")
+try {
+    sharedResult := FileDeleter.DeletePaths([lockedPath])
+    FileAppend("replacement", lockedPath)
+} finally {
+    DllCall("CloseHandle", "Ptr", sharedHandle)
+}
+if !sharedResult || FileRead(lockedPath) != "replacement"
+    Fail("DeletePaths did not unlink a shared file before its open handle closed")
+FileDelete(lockedPath)
+
+batchDir := testRoot "\batch"
+DirCreate(batchDir)
+batchPaths := []
+Loop 80 {
+    path := batchDir "\victim" A_Index ".txt"
+    FileAppend("batch", path)
+    batchPaths.Push(path)
+}
+FileSetAttrib("+R", batchPaths[2])
+sharedHandle := DllCall("CreateFileW", "WStr", batchPaths[1], "UInt", 0x80000000,
+    "UInt", 7, "Ptr", 0, "UInt", 3, "UInt", 0, "Ptr", 0, "Ptr")
+if sharedHandle == -1
+    Fail("could not open batch delete-sharing handle")
+try {
+    if !FileDeleter.DeletePaths(batchPaths)
+        Fail("batch deletion failed")
+    for path in batchPaths
+        if FileExist(path)
+            Fail("batch deletion returned before removal: " path)
+    FileAppend("replacement", batchPaths[1])
+} finally {
+    DllCall("CloseHandle", "Ptr", sharedHandle)
+}
+if FileRead(batchPaths[1]) != "replacement"
+    Fail("batch deletion did not support immediate path reuse")
+FileDelete(batchPaths[1])
+for path in batchPaths
+    FileAppend("batch", path)
+lockedHandle := DllCall("CreateFileW", "WStr", batchPaths[1], "UInt", 0x80000000,
+    "UInt", 0, "Ptr", 0, "UInt", 3, "UInt", 0, "Ptr", 0, "Ptr")
+if lockedHandle == -1
+    Fail("could not open batch exclusive handle")
+try {
+    if FileDeleter.DeletePaths(batchPaths)
+        Fail("batch deletion swallowed a locked-file failure")
+    Loop 79
+        if FileExist(batchPaths[A_Index + 1])
+            Fail("batch failure prevented deletion of an unlocked sibling")
+} finally {
+    DllCall("CloseHandle", "Ptr", lockedHandle)
+}
+if !FileDeleter.DeletePaths([batchDir])
+    Fail("batch retry left the directory behind")
+
+class ResolverProbe extends FileDeleter {
+    static _ShellTabHwnd(window) {
+        return window.Tab
+    }
+}
+oldView := {Name: "previous"}
+currentView := {Name: "current"}
+windows := [{HWND: 10, Tab: 101, Document: oldView},
+    {HWND: 10, Tab: 102, Document: currentView},
+    {HWND: 20, Tab: 103, Document: oldView}]
+if ResolverProbe._GetExplorerView(windows, 10, 102) != currentView
+    Fail("resolver returned the previous tab's view")
+if ResolverProbe._GetExplorerView(windows, 10, 101) != oldView
+    Fail("resolver did not switch back to the first tab")
+if ResolverProbe._GetExplorerView(windows, 10, 999)
+    Fail("resolver fell back to a stale view for an unknown tab")
+if ResolverProbe._GetExplorerView(windows, 10, 0)
+    Fail("resolver guessed a view for an ambiguous window")
+if ResolverProbe._GetExplorerView([windows[1]], 10, 0) != oldView
+    Fail("resolver rejected a single-tab legacy window")
+windows.Push(windows[2])
+if ResolverProbe._GetExplorerView(windows, 10, 102)
+    Fail("resolver accepted duplicate matching views")
+
+for invalidPath in ["C:\", "\\server\share\", "\\?\C:\", "\\?\UNC\server\share\", "C:\temp\..\"]
+    if FileDeleter._IsDeletablePath(invalidPath)
+        Fail("DeletePaths accepted an invalid deletion path: " invalidPath)
+if !FileDeleter.DeletePaths([testRoot "\already-gone.txt"])
+    Fail("DeletePaths rejected a path that already disappeared")
 
 ; 11) The confirmation dialog is what stands between Shift+D and the actual
 ;     deletion, so its default focus is part of the feature: Space has to mean
@@ -273,6 +375,9 @@ if deleteProbe["focusedHwnd"] && deleteProbe["focusedHwnd"] != deleteProbe["conf
     Fail("the delete dialog focused '" deleteProbe["focused"] "' instead of '" confirmLabel "'")
 
 FileAppend("PASS: permanent delete, flags, and COM enumeration checks succeeded`n", "*")
+FileAppend("PASS: active-tab resolver, ambiguous/stale view rejection, and immediate unlink with delete sharing`n", "*")
+FileAppend("PASS: batch completion, readonly, shared-open path reuse, locked failure/retry, nested junction; native="
+    . (FileDeleter.NativeDeleteBatch != 0) "`n", "*")
 FileAppend("PASS: delete dialog buttons left to right: '" deleteProbe["order"]
     . "'; default push button is the confirm button; focus: "
     . (deleteProbe["focusedHwnd"] ? deleteProbe["focused"] : "not reported by this desktop session")

@@ -105,7 +105,9 @@ The built-in reference is also available from the tray UI and is intended to sta
 
 Open Settings → Tools → Keyboard shortcuts to change the key after `CapsLock` for every shortcut. Select a row, press the replacement key combination, and release it to save. `CapsLock` remains required and cannot be assigned as the replacement key. The **Restore defaults** button removes custom bindings and returns every shortcut to its original key.
 
-`CapsLock + Shift + D` works in File Explorer and on the desktop. It first shows a confirmation dialog; only **Delete permanently** starts the deletion. Confirmed items bypass the Recycle Bin and cannot be restored through it. The deletion goes straight to the filesystem: each selected item is unlinked in one kernel call and each folder is walked once, instead of queuing a separate shell item per file, so even a large selection is gone in milliseconds. Only items the kernel refuses (cloud placeholders, files held open by another program) are retried through the shell operation. While the Explorer address bar, search box, or an inline rename is focused, the same shortcut keeps its text meaning and deletes the next word instead.
+`CapsLock + Shift + D` works in File Explorer and on the desktop. It reads the current selection from the active Explorer tab, including when multiple tabs share the same window. If the active tab cannot be resolved unambiguously or changes during collection, no selection is used. It first shows a confirmation dialog listing the captured paths; only **Delete permanently** starts the deletion. Confirmed items bypass the Recycle Bin and cannot be restored through it.
+
+For a folder or a selection of at least 64 items, a bundled native helper enumerates the tree and performs Windows' POSIX unlink on up to four threads, waits for every deletion to finish, and removes directories last. Smaller selections use the in-process path. Both use POSIX unlink to remove a path immediately, even when another program has it open with delete sharing. Non-empty folders are walked directly and removed after their contents. Junctions and symbolic links are removed without deleting their targets. Win32 and Shell operations handle failures on the native path. Throughput is still bounded by the filesystem, storage, antivirus filters, and open handles: a 500-file NTFS benchmark improved by about 16% (paired median 76 ms), not by orders of magnitude. While the Explorer address bar, search box, or an inline rename is focused, the shortcut keeps its text meaning and deletes the next word instead.
 
 ### Mouse control mode
 
@@ -363,7 +365,7 @@ Download the latest executable from [GitHub Releases](https://github.com/CYoJkoY
 | `CapsLock-.exe`       | Windows x64 |
 | `CapsLock-_x86.exe`   | Windows x86 |
 
-Release builds are produced by GitHub Actions from version tags matching `v*.*.*`. The executables run entirely on AutoHotkey v2; ImageMagick and Pandoc remain optional integrations for their respective document workflows.
+Release builds are produced by GitHub Actions from version tags matching `v*.*.*`. The executables run on AutoHotkey v2 with a small bundled native deletion helper (`Native/FileDeleter.c`); ImageMagick and Pandoc remain optional integrations for their respective document workflows.
 
 ### Run from source
 
@@ -372,6 +374,8 @@ Release builds are produced by GitHub Actions from version tags matching `v*.*.*
 3. Keep `CapsLock-.ahk` together with the repository's source directories.
 4. Run `CapsLock-.ahk`.
 5. Confirm the CapsLock- tray icon is visible.
+
+For the fast permanent-deletion path when running from source, install Zig and run `.\scripts\build_file_deleter.ps1` once to build the native helper into `lib\`. Without it, deletion still works through the AutoHotkey fallback.
 
 The application creates its runtime `configs/` directory automatically.
 
