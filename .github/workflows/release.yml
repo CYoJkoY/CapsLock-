@@ -42,6 +42,12 @@ jobs:
         shell: pwsh
         run: .\scripts\build_icon.ps1
 
+      - name: Build native deletion helpers
+        shell: pwsh
+        run: |
+          choco install zig -y --no-progress
+          .\scripts\build_file_deleter.ps1
+
       - name: Build (x86)
         uses: benmusson/ahk2exe-action@v1
         with:
@@ -116,6 +122,12 @@ jobs:
         working-directory: tools\AHKCompiler
         continue-on-error: true
         run: AHK2BC.cmd /list
+
+      - name: Build native deletion helpers
+        shell: pwsh
+        run: |
+          choco install zig -y --no-progress
+          .\scripts\build_file_deleter.ps1
 
       - name: List AHKCompiler feature switches
         shell: pwsh
