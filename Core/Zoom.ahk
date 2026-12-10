@@ -92,6 +92,9 @@ class Zoom {
     static TimerCallback := ""
     static LastX := ""
     static LastY := ""
+    static CurrentFactor := 1.0
+    static TransitionStart := 0
+    static TransitionDuration := 200
 
     ; The desktop rectangle the view covers (every monitor, in physical
     ; pixels). It is re-read on every update so that a resolution change or a
@@ -238,13 +241,15 @@ class Zoom {
         this.SourceX := ""
         this.SourceY := ""
         this.LastFrame := 0
+        this.CurrentFactor := 1.0
+        this.TransitionStart := A_TickCount
 
         ; Click-through has to be applied to the magnifier control as well: the
         ; host's WS_EX_TRANSPARENT only removes the host from hit-testing, and
         ; the child covers the whole host.
         if mag {
             this._SetChildClickThrough(mag)
-            this._SetTransform(cfg.factor)
+            this._SetTransform(this.CurrentFactor)
         }
         this.SyncSpotlight(true)
 
@@ -272,6 +277,9 @@ class Zoom {
         } catch {
         }
         this.TimerCallback := ""
+
+        this.TransitionStart := 0
+        this.CurrentFactor := 1.0
 
         ; Destroying the child first stops any further magnification before the
         ; host disappears, so no partially rendered frame can survive.
@@ -314,7 +322,8 @@ class Zoom {
 
         cfg := this.Config()
         this.ActiveCfg := cfg
-
+        this.TransitionStart := 0
+        this.CurrentFactor := cfg.factor
         this._SetTransform(cfg.factor)
 
         try
@@ -363,23 +372,33 @@ class Zoom {
             return
 
         resized := this._ReadView()
+        cfg := IsObject(this.ActiveCfg) ? this.ActiveCfg : this.Config()
+        transitioning := this.TransitionStart != 0
+        if transitioning {
+            fraction := Min(1.0, (A_TickCount - this.TransitionStart) / this.TransitionDuration)
+            eased := fraction * fraction * (3 - 2 * fraction)
+            this.CurrentFactor := 1.0 + (cfg.factor - 1.0) * eased
+            if fraction >= 1
+                this.TransitionStart := 0
+        }
 
         stationary := mx == this.LastX && my == this.LastY
-        if !force && !resized && stationary && (!this.PixelScaling || A_TickCount - this.LastFrame < 32)
+        if !force && !resized && !transitioning && stationary && (!this.PixelScaling || A_TickCount - this.LastFrame < 32)
             return
 
         this.LastX := mx
         this.LastY := my
 
-        cfg := IsObject(this.ActiveCfg) ? this.ActiveCfg : this.Config()
-
         if (force || resized)
             this._Layout()
 
         if this.PixelScaling
-            this._DrawPixels(mx, my, cfg.factor)
-        else
-            this._SetSource(mx, my, cfg, force || resized)
+            this._DrawPixels(mx, my, this.CurrentFactor)
+        else {
+            if transitioning
+                this._SetTransform(this.CurrentFactor)
+            this._SetSource(mx, my, this.CurrentFactor, force || resized || transitioning)
+        }
     }
 
     static _SourceRect(mx, my, factor, &left, &top, &width, &height) {
@@ -401,7 +420,7 @@ class Zoom {
             if desktop {
                 DllCall("gdi32\SetStretchBltMode", "Ptr", this.FrameHdc, "Int", 3)
                 if !DllCall("gdi32\StretchBlt", "Ptr", this.FrameHdc, "Int", 0, "Int", 0,
-                    "Int", width * factor, "Int", height * factor, "Ptr", desktop,
+                    "Int", Round(width * factor), "Int", Round(height * factor), "Ptr", desktop,
                     "Int", left, "Int", top, "Int", width, "Int", height, "UInt", 0x00CC0020)
                     throw OSError(, "StretchBlt")
                 point := Buffer(8), size := Buffer(8), origin := Buffer(8, 0)
@@ -621,11 +640,11 @@ class Zoom {
     ; Point the magnifier control at the region of the desktop to show. The
     ; visible region is the view divided by the factor, held still under the
     ; cursor (see the header comment for the derivation).
-    static _SetSource(mx, my, cfg, force := false) {
+    static _SetSource(mx, my, factor, force := false) {
         if !this.MagHwnd
             return
 
-        this._SourceRect(mx, my, cfg.factor, &left, &top, &width, &height)
+        this._SourceRect(mx, my, factor, &left, &top, &width, &height)
 
         if (!force) {
             if (left == this.SourceX && top == this.SourceY

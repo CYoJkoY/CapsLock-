@@ -248,13 +248,19 @@ configured activation mode). It draws a screen-sized translucent layer over ever
 clear region centred on the physical cursor, so the area you are pointing at stays bright while the
 rest of the desktop remains readable through the dim layer.
 
+Upgrading migrates the old default `CapsLock + O` to `CapsLock + G`. Other custom bindings are
+preserved; if G is already assigned, Spotlight uses a free fallback. Settings and activation hints
+show the actual binding. After migration, O can still be explicitly selected in hotkey settings.
+
 - The clear region follows the cursor continuously and works across monitors.
 - Radius, edge softness, dim opacity, shape (circle / rounded rectangle / square), and activation mode
   are configurable from the Spotlight sub-menu in the tray.
 - Softness `0` gives a hard edge. Any other value feathers the boundary; the gradient is pre-rendered
   once per configuration change and then only moved, so a soft edge does not cost extra per frame.
 - The entry animation closes in from the full desktop to the spotlight, and turning the effect off
-  expands it back out, so the transition never pops. The animation is on by default and can be turned
+  expands the clear region while fading both the dim layer and its feathered edge to transparent over
+  200 ms. The fade finishes the effect; the clear region does not have to reach the screen edges.
+  Reversing midway continues from the current size and opacity. The animation is on by default and can be turned
   off in Settings → Visual Effects; the choice is saved. While it runs, each frame is a scaled copy of the cached feather
   bitmap, not a per-pixel repaint.
 - Both overlay windows are click-through and cannot take focus, so mouse and keyboard input keeps
@@ -266,6 +272,8 @@ rest of the desktop remains readable through the dim layer.
 
 `CapsLock + Z` turns the whole screen into a magnified view of the desktop around the physical cursor.
 
+- Opening smoothly increases magnification from 1× to the configured factor over 200 ms, including
+  while the pointer is still. Closing immediately restores the desktop.
 - At magnification `n` the screen shows only the `n`-th part of the desktop that surrounds the
   pointer: the ring of content immediately around it, `n` times bigger. At the default factor of 3
   the screen shows a third of the desktop in each direction.
@@ -276,8 +284,9 @@ rest of the desktop remains readable through the dim layer.
   anything else that changes keeps updating while the cursor is still.
 - Magnification (`2`-`16`), activation mode (hold / toggle) and the cursor tracking interval are
   configurable from the Dynamic Zoom sub-menu in the tray.
-- On Windows 10 2004 and later the magnification is drawn at whole-number factors, so every magnified
+- On Windows 10 2004 and later the settled magnification is drawn at whole-number factors, so every magnified
   pixel is an exact copy of a source pixel and text stays sharp instead of being resampled.
+  Entry frames use intermediate factors before reaching that exact integer scale.
 - The overlay is click-through and cannot take focus, so the applications underneath keep receiving
   mouse and keyboard input normally. No window below the overlay is modified, and turning the effect
   off simply removes the overlay.

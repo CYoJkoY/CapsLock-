@@ -235,11 +235,23 @@ Check(migrated["killProcess"] == "g" && migrated["gotoLine"] == "z",
     "new defaults must not displace existing custom bindings")
 Check(migrated["spotlight"] == "o" && migrated["zoom"] == "+z",
     "conflicting new defaults should fall back to free visual combinations")
-Check(HotkeyRegistry.Deserialize("spotlight=o|zoom=z")["spotlight"] == "o", "saved O binding must survive migration")
+Check(HotkeyRegistry.Deserialize("spotlight=o|zoom=z")["spotlight"] == "g", "legacy O default must migrate to G")
 Check(HotkeyRegistry.Deserialize("spotlight=o|zoom=z")["zoom"] == "z", "saved Z binding must survive migration")
 Check(HotkeyRegistry.Deserialize("").Count == 0, "a missing hotkey section should use the current defaults")
-Check(HotkeyRegistry.Deserialize("version=2|spotlight=o")["spotlight"] == "o",
-    "explicit O binding in the new format must remain O")
+Check(HotkeyRegistry.Deserialize("version=2|spotlight=o")["spotlight"] == "g",
+    "version 2 O default must migrate to G")
+migratedV2 := HotkeyRegistry.Deserialize("version=2|spotlight=o|zoom=z|killProcess=g|gotoLine=z")
+Check(migratedV2["killProcess"] == "g" && migratedV2["gotoLine"] == "z"
+    && migratedV2["spotlight"] == "o" && migratedV2["zoom"] == "+z",
+    "version 2 migration must preserve occupied G/Z and choose free visual bindings")
+Check(HotkeyRegistry.Deserialize("version=3|spotlight=o")["spotlight"] == "o",
+    "explicit custom O binding in version 3 must remain O")
+Check(HotkeyRegistry.Deserialize("version=2|spotlight=!g")["spotlight"] == "!g",
+    "version 2 custom spotlight binding must survive")
+AppState.HotkeyBindings := HotkeyRegistry.Deserialize("version=2|spotlight=o|zoom=z")
+Check(HotkeyRegistry.GetDisplayKey("spotlight") == "CapsLock + G",
+    "settings display must use the migrated G binding")
+HotkeyRegistry.ResetDefaults()
 Check(HotkeyRegistry.Deserialize("spotlight=!g")["spotlight"] == "!g", "custom spotlight binding must survive")
 for id in ["pandoc", "tempFolder", "imageTools", "opacityIncrease", "opacityDecrease", "ghost"] {
     definition := HotkeyRegistry.GetDefinition(id)
@@ -316,6 +328,7 @@ Check(HotkeyRegistry.SetSuffix("deleteNextWord", "+d"),
 
 ; Persistence round-trip keeps custom values.
 saved := HotkeyRegistry.Serialize()
+Check(InStr(saved, "version=3|") == 1, "saved bindings must use migration version 3")
 Check(InStr(saved, "killProcess=+k"), "serialized bindings should include the custom value")
 Check(HotkeyRegistry.ResetDefaults(), "restoring defaults should succeed")
 Check(HotkeyRegistry.GetSuffix("killProcess") == "k",
