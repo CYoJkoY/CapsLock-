@@ -85,10 +85,17 @@ try {
     }
     ParkCursor(150, 150, &cursorX, &cursorY)
     Sleep(100)
-    baseline := GdiObjects()
     AppState.SpotlightRadius := 80
     AppState.SpotlightSoftness := 20
     AppState.SpotlightAnimation := false
+
+    Zoom.Start()
+    Zoom._Update(true)
+    Zoom.Stop()
+    Spotlight.Start()
+    Spotlight._Update(true)
+    Spotlight.Stop(true)
+    baseline := GdiObjects()
 
     Zoom.Start()
     Check(Zoom.Active, "zoom starts")
