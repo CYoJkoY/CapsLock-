@@ -89,10 +89,6 @@ try {
     AppState.SpotlightSoftness := 20
     AppState.SpotlightAnimation := false
 
-    ; Windows allocates a few GDI objects on first use of the overlay and
-    ; magnifier paths and keeps them for the life of the process, so a cold
-    ; baseline sits only a couple of objects below the bound. Warm both paths
-    ; once, then measure what the effect keeps from there.
     Zoom.Start()
     Zoom._Update(true)
     Zoom.Stop()
