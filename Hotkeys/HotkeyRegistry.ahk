@@ -212,14 +212,17 @@ class HotkeyRegistry {
             if !known.Has(id) || !this.IsValidSuffix(known[id], suffix)
                 continue
             definition := known[id]
-            if legacy && ((id == "spotlight" && suffix == "o") || (id == "zoom" && suffix == "z"))
-                continue
             if (definition.HasProp("paletteOnly") || definition.HasProp("legacy"))
                 && suffix == this.NormalizeSuffix(definition.default)
                 continue
             values[id] := suffix
         }
         if legacy {
+            for id in ["spotlight", "zoom"] {
+                if values.Has(id) && this.FindConflict(id, values[id], values) != ""
+                    && values[id] == (id == "spotlight" ? "o" : "z")
+                    values.Delete(id)
+            }
             for id, fallbacks in Map("spotlight", ["o", "+g", "!g", "^g"], "zoom", ["+z", "!z", "^z"]) {
                 if values.Has(id) || this.FindConflict(id, this.GetDefinition(id).default, values) == ""
                     continue

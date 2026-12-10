@@ -8,6 +8,16 @@
 class AppState {
     static HotkeyBindings := Map()
     static QuickPhraseEnabled := true
+    static SpotlightRadius := 80
+    static SpotlightSoftness := 20
+    static SpotlightDarkness := 55
+    static SpotlightShape := "circle"
+    static SpotlightActivation := "toggle"
+    static SpotlightAnimation := true
+    static SpotlightUpdateInterval := 16
+    static ZoomFactor := 3
+    static ZoomActivation := "toggle"
+    static ZoomUpdateInterval := 16
 }
 
 class PasteQueue {
@@ -132,21 +142,15 @@ class ImageToolsGui {
     }
 }
 
-class Spotlight {
-    static HandleDown(*) {
-    }
+Clamp(value, minimum, maximum) => Min(maximum, Max(minimum, value))
+Lang(key, fallback := "") => fallback != "" ? fallback : key
+ShowToolTip(message, *) => FileAppend(message "`n", "*")
 
-    static HandleUp(*) {
-    }
-}
+#Include "..\Core\CursorFx.ahk"
+#Include "..\Core\Spotlight.ahk"
+#Include "..\Core\Zoom.ahk"
 
-class Zoom {
-    static HandleDown(*) {
-    }
-
-    static HandleUp(*) {
-    }
-}
+OnExit((*) => (Spotlight.Stop(true), Zoom.Stop()))
 
 class WindowHole {
     static HandleXDown(*) {
@@ -179,6 +183,23 @@ Check(condition, message) {
 }
 
 HotkeyRegistry.Initialize()
+
+SendLevel(1)
+SendEvent("g")
+Sleep(60)
+Check(Spotlight.Active, "G key-down must dispatch to Spotlight")
+Check(!HotkeyRegistry._held.Has("spotlight"), "G key-up must release the registry latch")
+SendEvent("g")
+Sleep(60)
+Check(!Spotlight.Active, "a second G press must dispatch again")
+SendEvent("z")
+Sleep(60)
+Check(Zoom.Active, "Z key-down must dispatch to Zoom")
+Check(!HotkeyRegistry._held.Has("zoom"), "Z key-up must release the registry latch")
+SendEvent("z")
+Sleep(60)
+Check(!Zoom.Active, "a second Z press must dispatch again")
+SendLevel(0)
 
 for id, expected in Map("queueNext", "^v", "queueSkip", "^+v", "queueStop", "^Esc") {
     Check(HotkeyRegistry.GetSuffix(id) == expected, "queue default is incorrect: " id)
@@ -214,7 +235,9 @@ Check(migrated["killProcess"] == "g" && migrated["gotoLine"] == "z",
     "new defaults must not displace existing custom bindings")
 Check(migrated["spotlight"] == "o" && migrated["zoom"] == "+z",
     "conflicting new defaults should fall back to free visual combinations")
-Check(!HotkeyRegistry.Deserialize("spotlight=o|zoom=z").Has("spotlight"), "old O placeholder should migrate to G")
+Check(HotkeyRegistry.Deserialize("spotlight=o|zoom=z")["spotlight"] == "o", "saved O binding must survive migration")
+Check(HotkeyRegistry.Deserialize("spotlight=o|zoom=z")["zoom"] == "z", "saved Z binding must survive migration")
+Check(HotkeyRegistry.Deserialize("").Count == 0, "a missing hotkey section should use the current defaults")
 Check(HotkeyRegistry.Deserialize("version=2|spotlight=o")["spotlight"] == "o",
     "explicit O binding in the new format must remain O")
 Check(HotkeyRegistry.Deserialize("spotlight=!g")["spotlight"] == "!g", "custom spotlight binding must survive")
