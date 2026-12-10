@@ -8,7 +8,7 @@ Status: implemented
 
 ## Decision
 
-聚光灯默认快捷键改为 `CapsLock + G`。快捷键配置升级为 `version=2`；旧格式中 `spotlight=o`、`zoom=z` 这类旧占位值迁移到新默认键，若聚光灯的新默认键与用户已有自定义绑定冲突，则先尝试 `o`，再尝试 `+g`、`!g`、`^g`；放大依次尝试 `+z`、`!z`、`^z`。仍有冲突时继续尝试 Ctrl+Alt+F1 至 F24，以免整份配置回退；新格式中显式保存的 `o` 保持原样。
+聚光灯默认快捷键改为 `CapsLock + G`。快捷键配置升级为 `version=2`；旧格式中已保存的 `spotlight=o`、`zoom=z` 原样保留，只有它们与其它绑定冲突时才丢弃并回退：聚光灯依次尝试新默认键、`o`、`+g`、`!g`、`^g`，放大依次尝试新默认键、`+z`、`!z`、`^z`。仍有冲突时继续尝试 Ctrl+Alt+F1 至 F24，以免整份配置回退；新格式与旧格式中显式保存的 `o`、`z` 都保持原样。
 
 聚光灯与放大可以同时运行，不再互相停止。聚光灯窗口始终置于放大窗口之上，放大在 Magnification 模式下把自己的窗口加入 `MagSetWindowFilterList` 排除列表。
 
@@ -32,6 +32,6 @@ Status: implemented
 ## Testing
 
 - [可视效果回归](../../../../scripts/VisualEffectsSmoke.ahk)：两种启动顺序的共存与独立关闭、窗口层级、整数倍放大像素颜色、静止时实时刷新、三种形状与软硬边缘的空闲复用、收起动画中途反向与终点、动画画面释放及 GDI 对象上限。
-- [快捷键注册表回归](../../../../scripts/HotkeyRegistrySmoke.ahk)：默认键、旧配置迁移、冲突回退与 `version=2` 保留显式 `O`。
+- [快捷键注册表回归](../../../../scripts/HotkeyRegistrySmoke.ahk)：默认键、旧配置保留与冲突回退、`version=2` 保留显式 `O`，以及真实按下 `G`/`Z` 时聚光灯与放大被派发并释放按键锁存。
 - [快捷键引用回归](../../../../scripts/HotkeyRegression.ahk)：快捷键参考与实际绑定一致、语言表列数、配置读写对称。
 - [CI](../../../../.github/workflows/test.yml)：AutoHotkey 语法校验及 x64/x86 无头回归。

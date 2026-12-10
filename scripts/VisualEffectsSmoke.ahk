@@ -12,6 +12,7 @@ ShowToolTip(message, *) => FileAppend(message "`n", "*")
 
 global Checks := 0
 global Backdrop := ""
+global ClickState := {count: 0}
 global OriginalX := 0, OriginalY := 0
 CursorFx.CursorPos(&OriginalX, &OriginalY)
 OnExit(Cleanup)
@@ -84,6 +85,8 @@ try {
 
     Zoom.Start()
     Check(Zoom.Active, "zoom starts")
+    Check((WinGetExStyle(Zoom.HostGui.Hwnd) & 0x08080020) == 0x08080020,
+        "zoom host stays layered, click-through and non-activating")
     Spotlight.Start()
     Check(Zoom.Active && Spotlight.Active, "zoom then spotlight coexist")
     Check(Spotlight.OverlayWindows().Length == 2, "both spotlight layers exist")
@@ -134,6 +137,36 @@ try {
         FileAppend("SKIP: pixel scaling requires Windows 10 2004 or later`n", "*")
     } else {
         FileAppend("SKIP: pixel scaling needs the pointer at 150,150, it is at " cursorX "," cursorY "`n", "*")
+    }
+    Zoom.Stop()
+    Check(!IsObject(Zoom.HostGui) && !Zoom.FrameHdc && Zoom.TimerCallback == "",
+        "closing zoom releases the host, frame and timer")
+    loop 3 {
+        Zoom.Start()
+        Zoom.Stop()
+    }
+    Check(!Zoom.Active && !IsObject(Zoom.HostGui), "repeated zoom cycles always close")
+    Backdrop.Destroy()
+    Backdrop := Gui("+AlwaysOnTop -Caption -DPIScale +ToolWindow")
+    button := Backdrop.AddButton("x0 y0 w300 h300", "Click target")
+    button.OnEvent("Click", (*) => ClickState.count += 1)
+    Backdrop.Show("x0 y0 w300 h300")
+    ParkCursor(150, 150, &cursorX, &cursorY)
+    Zoom.Start()
+    if Abs(cursorX - 150) <= 2 && Abs(cursorY - 150) <= 2 {
+        SendEvent("{Click}")
+        Sleep(80)
+        Check(ClickState.count == 1, "zoom passes a mouse click to the underlying application")
+    }
+    ; Moving the pointer must not drop click-through: the click still reaches
+    ; the application under the zoom overlay.
+    if Abs(cursorX - 150) <= 2 && Abs(cursorY - 150) <= 2 {
+        ParkCursor(270, 170, &cursorX, &cursorY)
+        Sleep(60)
+        before := ClickState.count
+        SendEvent("{Click}")
+        Sleep(80)
+        Check(ClickState.count == before + 1, "zoom keeps passing clicks through after the pointer moves")
     }
     Zoom.Stop()
     Spotlight.Start()

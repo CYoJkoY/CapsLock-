@@ -254,7 +254,9 @@ class Zoom {
 
         try
             this._Update(true)
-        catch {
+        catch as caughtError {
+            this.Stop()
+            throw caughtError
         }
     }
 
@@ -317,7 +319,9 @@ class Zoom {
 
         try
             this._Update(true)
-        catch {
+        catch as caughtError {
+            this.Stop()
+            throw caughtError
         }
     }
 
@@ -338,7 +342,9 @@ class Zoom {
 
         try
             this._Update()
-        catch {
+        catch as caughtError {
+            this.Stop()
+            throw caughtError
         }
     }
 
@@ -385,23 +391,26 @@ class Zoom {
 
     static _DrawPixels(mx, my, factor) {
         if !this._EnsureFrame()
-            return
+            throw OSError(, "CreateDIBSection")
         this._SourceRect(mx, my, factor, &left, &top, &width, &height)
         hwnd := this.HostGui.Hwnd
         desktop := DllCall("user32\GetDC", "Ptr", 0, "Ptr")
         try {
+            if !desktop
+                throw OSError(, "GetDC")
             if desktop {
                 DllCall("gdi32\SetStretchBltMode", "Ptr", this.FrameHdc, "Int", 3)
                 if !DllCall("gdi32\StretchBlt", "Ptr", this.FrameHdc, "Int", 0, "Int", 0,
                     "Int", width * factor, "Int", height * factor, "Ptr", desktop,
                     "Int", left, "Int", top, "Int", width, "Int", height, "UInt", 0x00CC0020)
-                    return
+                    throw OSError(, "StretchBlt")
                 point := Buffer(8), size := Buffer(8), origin := Buffer(8, 0)
                 NumPut("Int", this.ViewX, "Int", this.ViewY, point)
                 NumPut("Int", this.ViewW, "Int", this.ViewH, size)
-                if DllCall("user32\UpdateLayeredWindow", "Ptr", hwnd, "Ptr", 0, "Ptr", point,
+                if !DllCall("user32\UpdateLayeredWindow", "Ptr", hwnd, "Ptr", 0, "Ptr", point,
                     "Ptr", size, "Ptr", this.FrameHdc, "Ptr", origin, "UInt", 0, "Ptr", 0, "UInt", 4)
-                    this.LastFrame := A_TickCount
+                    throw OSError(, "UpdateLayeredWindow")
+                this.LastFrame := A_TickCount
             }
         } finally {
             if desktop
