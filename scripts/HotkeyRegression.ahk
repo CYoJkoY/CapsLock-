@@ -406,6 +406,12 @@ LoadLanguageKeys(root) {
 
         key := Trim(columns[1])
 
+        if key == "MSG_SPOTLIGHT_ACTIVATION_HOLD" || key == "MSG_SPOTLIGHT_ACTIVATION_TOGGLE" {
+            loop columns.Length - 1
+                Check(InStr(columns[A_Index + 1], "{1}"),
+                    "spotlight activation hint uses the current binding", "column " (A_Index + 1) ": " key)
+        }
+
         if (key == "") {
             Check(false, "lang.csv row has an empty key", "line " index)
             continue

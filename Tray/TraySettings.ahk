@@ -476,7 +476,7 @@ SetZoomActivation(mode, *) {
     ShowToolTip(Lang(key, fallback), 2000)
 }
 
-; --- Spotlight (CapsLock + O) ---
+; --- Spotlight (CapsLock + G) ---
 ;
 ; Every setter writes the value, persists it, and then asks the running
 ; effect to re-apply itself so a change is visible immediately without having
@@ -566,10 +566,10 @@ SetSpotlightActivation(mode, *) {
         ? "MSG_SPOTLIGHT_ACTIVATION_HOLD"
         : "MSG_SPOTLIGHT_ACTIVATION_TOGGLE"
     fallback := mode == "hold"
-        ? "Spotlight stays on while O is held."
-        : "Spotlight toggles on and off with O."
+        ? "Spotlight stays on while {1} is held."
+        : "Spotlight toggles on and off with {1}."
 
-    ShowToolTip(Lang(key, fallback), 2000)
+    ShowToolTip(Lang(key, fallback, HotkeyRegistry.GetDisplayKey("spotlight")), 2000)
 }
 
 ; --- Always-on-top indicator (CapsLock + T) ---

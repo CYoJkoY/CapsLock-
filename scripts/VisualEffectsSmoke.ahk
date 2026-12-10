@@ -49,6 +49,13 @@ HostPixel(x, y) {
     return DllCall("gdi32\GetPixel", "Ptr", Zoom.FrameHdc, "Int", x, "Int", y, "UInt")
 }
 
+DimAlpha() {
+    alpha := 0
+    Check(DllCall("user32\GetLayeredWindowAttributes", "Ptr", Spotlight.DimGui.Hwnd,
+        "Ptr", 0, "UChar*", &alpha, "Ptr", 0), "dim alpha can be read from the rendered window")
+    return alpha
+}
+
 ; SetCursorPos() works in the caller's DPI awareness context, while the
 ; effects read GetPhysicalCursorPos(). Pin the pointer in the physical
 ; coordinate space and return where it actually landed.
@@ -85,6 +92,15 @@ try {
 
     Zoom.Start()
     Check(Zoom.Active, "zoom starts")
+    Check(Zoom.TransitionStart && Zoom.CurrentFactor >= 1 && Zoom.CurrentFactor < AppState.ZoomFactor,
+        "zoom starts near 1x instead of jumping to its target")
+    initialFactor := Zoom.CurrentFactor
+    Sleep(50)
+    Check(Zoom.CurrentFactor > initialFactor && Zoom.CurrentFactor < AppState.ZoomFactor,
+        "zoom magnification advances while the cursor stays still")
+    Sleep(250)
+    Check(Zoom.CurrentFactor == AppState.ZoomFactor && !Zoom.TransitionStart,
+        "zoom entry reaches the exact configured factor")
     Check((WinGetExStyle(Zoom.HostGui.Hwnd) & 0x08080020) == 0x08080020,
         "zoom host stays layered, click-through and non-activating")
     Spotlight.Start()
@@ -141,6 +157,34 @@ try {
     Zoom.Stop()
     Check(!IsObject(Zoom.HostGui) && !Zoom.FrameHdc && Zoom.TimerCallback == "",
         "closing zoom releases the host, frame and timer")
+    Check(!Zoom.TransitionStart && Zoom.CurrentFactor == 1,
+        "closing zoom resets the entry transition")
+    captureMethod := CursorFx.GetOwnPropDesc("CanExcludeFromCapture")
+    CursorFx.DefineProp("CanExcludeFromCapture", {Call: (*) => false})
+    try
+        Zoom.Start()
+    finally
+        CursorFx.DefineProp("CanExcludeFromCapture", captureMethod)
+    Check(Zoom.Active && Zoom.MagHwnd && !Zoom.PixelScaling,
+        "the legacy Magnification renderer starts without capture exclusion")
+    SetTimer(Zoom.TimerCallback, 0)
+    Zoom.TransitionStart := A_TickCount - Zoom.TransitionDuration // 2
+    Zoom._Update()
+    matrix := Buffer(36, 0)
+    Check(DllCall("magnification\MagGetWindowTransform", "Ptr", Zoom.MagHwnd, "Ptr", matrix),
+        "the Magnification renderer exposes its applied transform")
+    Check(Zoom.CurrentFactor > 1 && Zoom.CurrentFactor < AppState.ZoomFactor
+        && Abs(NumGet(matrix, 0, "Float") - Zoom.CurrentFactor) < 0.001,
+        "the Magnification renderer applies the intermediate entry factor")
+    Zoom._SourceRect(Zoom.LastX, Zoom.LastY, Zoom.CurrentFactor, &left, &top, &width, &height)
+    Check(Zoom.SourceX == left && Zoom.SourceY == top && Zoom.SourceW == width && Zoom.SourceH == height,
+        "the Magnification source rectangle uses the same intermediate factor")
+    Zoom.TransitionStart := A_TickCount - Zoom.TransitionDuration
+    Zoom._Update()
+    Check(DllCall("magnification\MagGetWindowTransform", "Ptr", Zoom.MagHwnd, "Ptr", matrix)
+        && NumGet(matrix, 0, "Float") == AppState.ZoomFactor && !Zoom.TransitionStart,
+        "the stationary Magnification renderer reaches the exact target transform")
+    Zoom.Stop()
     loop 3 {
         Zoom.Start()
         Zoom.Stop()
@@ -193,16 +237,37 @@ try {
             Check(!Spotlight.Active && IsObject(Spotlight.DimGui), "closing animation keeps rendering")
             Sleep(50)
             Check(Spotlight.Progress < 1 && Spotlight.Progress > 0, "closing animation expands the hole")
+            Check(Spotlight.Expansion > 0 && Spotlight.Expansion < 0.75,
+                "closing expands the clear region without requiring full-screen coverage")
+            Check(DimAlpha() > 0 && DimAlpha() < Spotlight.ActiveCfg.alpha,
+                "dim layer fades while the clear region expands")
+            if softness
+                Check(NumGet(Spotlight.BlendBuffer, 2, "UChar") > 0
+                    && NumGet(Spotlight.BlendBuffer, 2, "UChar") < 255,
+                    "feather opacity fades with the dim layer")
+            closingOpacity := Spotlight.Opacity
             Spotlight.Start()
             Check(Spotlight.Active, "closing animation can reverse")
+            Check(Spotlight.Opacity <= closingOpacity,
+                "reversing a fade does not jump straight back to full opacity")
             Sleep(250)
             Check(Spotlight.Progress == 1 && !Spotlight.TransitionStart, "opening animation reaches its endpoint")
+            Check(DimAlpha() == Spotlight.ActiveCfg.alpha && Spotlight.Opacity == 1 && Spotlight.Expansion == 0,
+                "reversing restores the exact resting geometry and opacity")
             Check(Spotlight.FeatherBitmap == originalBitmap, "animation reuses the feather bitmap")
             Check(!Spotlight.AnimHdc, "animation surface is released after opening")
             Spotlight.Stop()
-            Sleep(250)
+            SetTimer(Spotlight.TimerCallback, 0)
+            Spotlight.TransitionStart := A_TickCount - Spotlight.TransitionDuration + 40
+            Spotlight._Update(true)
+            Check(Spotlight.Opacity > 0 && Spotlight.Opacity < 0.2 && IsObject(Spotlight.DimGui),
+                "near the fade endpoint the expanded mask remains alive at low opacity")
+            Check(DimAlpha() < Spotlight.ActiveCfg.alpha * 0.2 && Spotlight.Expansion < 0.75,
+                "late exit is visibly fading rather than only clearing the screen")
+            Spotlight.TransitionStart := A_TickCount - Spotlight.TransitionDuration
+            Spotlight._Update(true)
             Check(!IsObject(Spotlight.DimGui) && !Spotlight.AnimHdc && !Spotlight.ScreenRegion,
-                "closing animation releases windows and GDI resources")
+                "fade completion releases windows and GDI resources")
             Spotlight.Start()
             Sleep(250)
         }
@@ -220,6 +285,10 @@ try {
     Check(!IsObject(Spotlight.DimGui), "disabled animation closes immediately")
 
     AppState.SpotlightAnimation := true
+    Spotlight.Start()
+    Spotlight.Stop()
+    Sleep(250)
+    Check(!IsObject(Spotlight.DimGui), "closing during entry still completes the fade")
     Spotlight.Start()
     Spotlight.Stop(true)
     Check(!IsObject(Spotlight.DimGui) && Spotlight.TimerCallback == "", "program exit bypasses animation")

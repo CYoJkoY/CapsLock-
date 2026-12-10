@@ -191,7 +191,7 @@ class HotkeyRegistry {
     }
 
     static Serialize() {
-        values := ["version=2"]
+        values := ["version=3"]
         for definition in this.Definitions
             values.Push(definition.id "=" this.GetSuffix(definition.id))
         return Join(values, "|")
@@ -199,7 +199,7 @@ class HotkeyRegistry {
 
     static Deserialize(serialized) {
         values := Map()
-        legacy := !InStr("|" serialized "|", "|version=2|")
+        legacy := !InStr("|" serialized "|", "|version=3|")
         known := Map()
         for definition in this.Definitions
             known[definition.id] := definition
@@ -218,9 +218,11 @@ class HotkeyRegistry {
             values[id] := suffix
         }
         if legacy {
+            if values.Has("spotlight") && values["spotlight"] == "o"
+                values["spotlight"] := "g"
             for id in ["spotlight", "zoom"] {
                 if values.Has(id) && this.FindConflict(id, values[id], values) != ""
-                    && values[id] == (id == "spotlight" ? "o" : "z")
+                    && values[id] == (id == "spotlight" ? "g" : "z")
                     values.Delete(id)
             }
             for id, fallbacks in Map("spotlight", ["o", "+g", "!g", "^g"], "zoom", ["+z", "!z", "^z"]) {

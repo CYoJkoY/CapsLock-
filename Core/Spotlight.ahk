@@ -67,6 +67,11 @@ class Spotlight {
     static PointZero := ""
 
     static Progress := 1.0
+    static Opacity := 1.0
+    static OpacityFrom := 1.0
+    static Expansion := 0.0
+    static ExpansionFrom := 0.0
+    static ExpansionTo := 0.0
     static TransitionFrom := 0
     static TransitionTo := 1
     static TransitionStart := 0
@@ -227,11 +232,12 @@ class Spotlight {
 
         this.Active := true
         this.Progress := cfg.animated ? 0.0 : 1.0
+        this.Opacity := 1.0
+        this.Expansion := cfg.animated ? Sqrt(vw * vw + vh * vh) / cfg.radius + 1 : 0.0
         this._Transition(1)
         this.TimerCallback := ObjBindMethod(this, "_Tick")
         SetTimer(this.TimerCallback, cfg.interval)
         this._Update(true)
-        CursorFx.SetAlpha(dim.Hwnd, cfg.alpha)
         Zoom.SyncSpotlight(true)
     }
 
@@ -309,6 +315,8 @@ class Spotlight {
         this.ActiveCfg := cfg
         if !cfg.animated {
             this.Progress := this.Active ? 1.0 : 0.0
+            this.Opacity := this.Progress
+            this.Expansion := 0.0
             this.TransitionStart := 0
             if !this.Active {
                 this._Destroy()
@@ -318,9 +326,6 @@ class Spotlight {
 
         ; Force the cached hole region to be rebuilt with the new geometry.
         this.HoleSignature := ""
-
-        if IsObject(this.DimGui)
-            CursorFx.SetAlpha(this.DimGui.Hwnd, cfg.alpha)
 
         side := cfg.outer * 2
 
@@ -397,8 +402,12 @@ class Spotlight {
     static _Transition(target) {
         this._AdvanceTransition()
         this.TransitionFrom := this.Progress
+        this.OpacityFrom := this.Opacity
+        this.ExpansionFrom := this.Expansion
+        this.ExpansionTo := target == 1 ? 0.0 : this.Expansion + 0.75
         this.TransitionTo := target
-        this.TransitionStart := this.Progress == target ? 0 : A_TickCount
+        this.TransitionStart := this.Progress == target && this.Opacity == target
+            && this.Expansion == this.ExpansionTo ? 0 : A_TickCount
     }
 
     static _AdvanceTransition() {
@@ -407,6 +416,8 @@ class Spotlight {
         fraction := Min(1.0, (A_TickCount - this.TransitionStart) / this.TransitionDuration)
         eased := fraction * fraction * (3 - 2 * fraction)
         this.Progress := this.TransitionFrom + (this.TransitionTo - this.TransitionFrom) * eased
+        this.Opacity := this.OpacityFrom + (this.TransitionTo - this.OpacityFrom) * eased
+        this.Expansion := this.ExpansionFrom + (this.ExpansionTo - this.ExpansionFrom) * eased
         if fraction >= 1
             this.TransitionStart := 0
         return true
@@ -414,7 +425,7 @@ class Spotlight {
 
     static _UpdatePhysical(force) {
         transitioning := this._AdvanceTransition()
-        if !this.Active && !this.TransitionStart {
+        if !this.Active && !this.TransitionStart && this.Opacity <= 0 {
             this._Destroy()
             return
         }
@@ -440,13 +451,9 @@ class Spotlight {
         this.LastY := my
 
         cfg := IsObject(this.ActiveCfg) ? this.ActiveCfg : this.Config()
-        outer := cfg.outer
-        if this.Progress < 1 {
-            dx := Max(Abs(mx - vx), Abs(vx + vw - mx))
-            dy := Max(Abs(my - vy), Abs(vy + vh - my))
-            full := Ceil(Sqrt(dx * dx + dy * dy) * cfg.outer / cfg.radius) + cfg.outer
-            outer := Round(cfg.outer + (full - cfg.outer) * (1 - this.Progress))
-        }
+        outer := Round(cfg.outer * (1 + this.Expansion))
+        CursorFx.SetAlpha(this.DimGui.Hwnd, Round(cfg.alpha * this.Opacity))
+        NumPut("UChar", Round(255 * this.Opacity), this.BlendBuffer, 2)
 
         if IsObject(this.DimGui) {
             geometry := {outer: outer, shape: cfg.shape}
