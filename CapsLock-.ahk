@@ -139,7 +139,7 @@ OnExit((*) => (
     CloudSyncCoordinator.Shutdown(),
     WindowHole.Stop(),
         Spotlight.Stop(true),
-    Zoom.Stop(),
+    Zoom.Stop(true),
     MouseControl.Stop(),
     DeactivateShiftLayer(),
     PinIndicator.Clear(),

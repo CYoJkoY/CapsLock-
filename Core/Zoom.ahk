@@ -93,6 +93,9 @@ class Zoom {
     static LastX := ""
     static LastY := ""
     static CurrentFactor := 1.0
+    static Closing := false
+    static TransitionFrom := 1.0
+    static TransitionTo := 1.0
     static TransitionStart := 0
     static TransitionDuration := 200
 
@@ -175,6 +178,15 @@ class Zoom {
     static Start(*) {
         if this.Active
             return
+        if this.Closing {
+            this.Active := true
+            this.Closing := false
+            this.ActiveCfg := this.Config()
+            this.TransitionFrom := this.CurrentFactor
+            this.TransitionTo := this.ActiveCfg.factor
+            this.TransitionStart := A_TickCount
+            return
+        }
         context := CursorFx.EnterPhysicalCoordinates()
         try
             this._Start()
@@ -242,6 +254,9 @@ class Zoom {
         this.SourceY := ""
         this.LastFrame := 0
         this.CurrentFactor := 1.0
+        this.Closing := false
+        this.TransitionFrom := 1.0
+        this.TransitionTo := cfg.factor
         this.TransitionStart := A_TickCount
 
         ; Click-through has to be applied to the magnifier control as well: the
@@ -265,11 +280,29 @@ class Zoom {
         }
     }
 
-    static Stop(*) {
-        if !this.Active
+    static Stop(immediate := false) {
+        if !this.Active && !this.Closing
             return
 
+        if immediate {
+            this._Destroy()
+            return
+        }
+
+        if this.Closing
+            return
+
+        this._AdvanceTransition()
         this.Active := false
+        this.Closing := true
+        this.TransitionFrom := this.CurrentFactor
+        this.TransitionTo := 1.0
+        this.TransitionStart := A_TickCount
+    }
+
+    static _Destroy() {
+        this.Active := false
+        this.Closing := false
 
         try {
             if IsObject(this.TimerCallback)
@@ -280,6 +313,8 @@ class Zoom {
 
         this.TransitionStart := 0
         this.CurrentFactor := 1.0
+        this.TransitionFrom := 1.0
+        this.TransitionTo := 1.0
 
         ; Destroying the child first stops any further magnification before the
         ; host disappears, so no partially rendered frame can survive.
@@ -322,6 +357,9 @@ class Zoom {
 
         cfg := this.Config()
         this.ActiveCfg := cfg
+        this.Closing := false
+        this.TransitionFrom := cfg.factor
+        this.TransitionTo := cfg.factor
         this.TransitionStart := 0
         this.CurrentFactor := cfg.factor
         this._SetTransform(cfg.factor)
@@ -339,7 +377,7 @@ class Zoom {
     ; -----------------------------------------------------------------------
 
     static _Tick(*) {
-        if !this.Active {
+        if !this.Active && !this.Closing {
             try {
                 if IsObject(this.TimerCallback)
                     SetTimer(this.TimerCallback, 0)
@@ -358,7 +396,7 @@ class Zoom {
     }
 
     static _Update(force := false) {
-        if !this.Active
+        if !this.Active && !this.Closing
             return
         context := CursorFx.EnterPhysicalCoordinates()
         try
@@ -372,15 +410,7 @@ class Zoom {
             return
 
         resized := this._ReadView()
-        cfg := IsObject(this.ActiveCfg) ? this.ActiveCfg : this.Config()
-        transitioning := this.TransitionStart != 0
-        if transitioning {
-            fraction := Min(1.0, (A_TickCount - this.TransitionStart) / this.TransitionDuration)
-            eased := fraction * fraction * (3 - 2 * fraction)
-            this.CurrentFactor := 1.0 + (cfg.factor - 1.0) * eased
-            if fraction >= 1
-                this.TransitionStart := 0
-        }
+        transitioning := this._AdvanceTransition()
 
         stationary := mx == this.LastX && my == this.LastY
         if !force && !resized && !transitioning && stationary && (!this.PixelScaling || A_TickCount - this.LastFrame < 32)
@@ -399,6 +429,22 @@ class Zoom {
                 this._SetTransform(this.CurrentFactor)
             this._SetSource(mx, my, this.CurrentFactor, force || resized || transitioning)
         }
+
+        if this.Closing && !this.TransitionStart
+            this._Destroy()
+    }
+
+    static _AdvanceTransition() {
+        if !this.TransitionStart
+            return false
+
+        fraction := Min(1.0, (A_TickCount - this.TransitionStart) / this.TransitionDuration)
+        eased := fraction * fraction * (3 - 2 * fraction)
+        this.CurrentFactor := this.TransitionFrom
+            + (this.TransitionTo - this.TransitionFrom) * eased
+        if fraction >= 1
+            this.TransitionStart := 0
+        return true
     }
 
     static _SourceRect(mx, my, factor, &left, &top, &width, &height) {

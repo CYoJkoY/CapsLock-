@@ -27,7 +27,7 @@ Check(condition, message) {
 Cleanup(*) {
     global Backdrop, OriginalX, OriginalY
     Spotlight.Stop(true)
-    Zoom.Stop()
+    Zoom.Stop(true)
     if IsObject(Backdrop)
         Backdrop.Destroy()
     DllCall("user32\SetCursorPos", "Int", OriginalX, "Int", OriginalY)
@@ -162,10 +162,19 @@ try {
         FileAppend("SKIP: pixel scaling needs the pointer at 150,150, it is at " cursorX "," cursorY "`n", "*")
     }
     Zoom.Stop()
+    Check(!Zoom.Active && Zoom.Closing && Zoom.TransitionStart && Zoom.CurrentFactor > 1,
+        "closing zoom starts a return transition")
+    closingFactor := Zoom.CurrentFactor
+    Sleep(50)
+    Zoom._Update()
+    Check(Zoom.CurrentFactor < closingFactor && Zoom.CurrentFactor > 1,
+        "zoom return transition advances while the cursor stays still")
+    Sleep(250)
+    Zoom._Update()
     Check(!IsObject(Zoom.HostGui) && !Zoom.FrameHdc && Zoom.TimerCallback == "",
-        "closing zoom releases the host, frame and timer")
-    Check(!Zoom.TransitionStart && Zoom.CurrentFactor == 1,
-        "closing zoom resets the entry transition")
+        "closing zoom releases the host, frame and timer after the transition")
+    Check(!Zoom.Closing && !Zoom.TransitionStart && Zoom.CurrentFactor == 1,
+        "closing zoom resets the transition state")
     captureMethod := CursorFx.GetOwnPropDesc("CanExcludeFromCapture")
     CursorFx.DefineProp("CanExcludeFromCapture", {Call: (*) => false})
     try
@@ -191,10 +200,10 @@ try {
     Check(DllCall("magnification\MagGetWindowTransform", "Ptr", Zoom.MagHwnd, "Ptr", matrix)
         && NumGet(matrix, 0, "Float") == AppState.ZoomFactor && !Zoom.TransitionStart,
         "the stationary Magnification renderer reaches the exact target transform")
-    Zoom.Stop()
+    Zoom.Stop(true)
     loop 3 {
         Zoom.Start()
-        Zoom.Stop()
+        Zoom.Stop(true)
     }
     Check(!Zoom.Active && !IsObject(Zoom.HostGui), "repeated zoom cycles always close")
     Backdrop.Destroy()
@@ -219,11 +228,11 @@ try {
         Sleep(80)
         Check(ClickState.count == before + 1, "zoom keeps passing clicks through after the pointer moves")
     }
-    Zoom.Stop()
+    Zoom.Stop(true)
     Spotlight.Start()
     Zoom.Start()
     Check(Zoom.Active && Spotlight.Active, "spotlight then zoom coexist")
-    Zoom.Stop()
+    Zoom.Stop(true)
     Check(Spotlight.Active, "closing zoom leaves spotlight running")
 
     for shape in ["circle", "rounded", "square"] {
