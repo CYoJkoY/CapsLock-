@@ -298,6 +298,44 @@ IsTextInputControlClass(controlClass) {
     return false
 }
 
+; Emergency recovery for a frozen or black Task Manager: force-close it and
+; start a fresh instance without any confirmation. It also starts Task Manager
+; when nothing is running, and repeated presses (keyboard auto-repeat) are
+; ignored so a held key cannot restart it over and over.
+RestartTaskManager(*) {
+    static busy := false
+    static lastRun := 0
+    if busy
+        return
+    if A_TickCount - lastRun < 700
+        return
+    lastRun := A_TickCount
+    busy := true
+    try {
+        if ProcessExist("taskmgr.exe") {
+            try
+                RunWait(A_WinDir "\System32\taskkill.exe /F /IM taskmgr.exe", , "Hide")
+            catch {
+            }
+            if ProcessExist("taskmgr.exe") && !ProcessWaitClose("taskmgr.exe", 2) {
+                ShowToolTip(
+                    Lang(
+                        "MSG_PROCESS_CLOSE_FAILED",
+                        "The process could not be terminated. It may be protected or access is denied."
+                    ),
+                    2500
+                )
+            }
+        }
+        try
+            Run("taskmgr.exe")
+        catch as caughtError
+            ShowToolTip(caughtError.Message, 2200)
+    } finally {
+        busy := false
+    }
+}
+
 TerminateProcessByPid() {
     result := DarkInputDialog.Show(
         Lang("GUI_KILL_PROCESS_PROMPT", "Enter a positive process ID (PID):"),

@@ -144,6 +144,16 @@ class CommandPaletteGui {
             action: (*) => WindowSwitcherGui.Show()
         })
         commands.Push({
+            id: "restart-task-manager",
+            label: Lang("HOTKEY_RESTART_TASK_MANAGER"),
+            category: Lang("CHEAT_CAT_WINDOW"),
+            description: Lang("HOTKEY_RESTART_TASK_MANAGER"),
+            shortcut: this.Shortcut("restartTaskManager"),
+            keywords: "task manager taskmgr restart relaunch",
+            restoreTarget: false,
+            action: (*) => RestartTaskManager()
+        })
+        commands.Push({
             id: "hotkey-reference",
             label: Lang("CHEAT_TITLE"),
             category: Lang("CHEAT_CAT_HELP"),
@@ -300,6 +310,7 @@ class CommandPaletteGui {
                 label: Lang("HOTKEY_OPACITY_INCREASE"),
                 category: Lang("CHEAT_CAT_WINDOW"),
                 description: Lang("HOTKEY_OPACITY_INCREASE"),
+                shortcut: "",
                 keywords: "window opacity transparent increase",
                 restoreTarget: true,
                 action: (*) => AdjustOpacity(20)
@@ -309,6 +320,7 @@ class CommandPaletteGui {
                 label: Lang("HOTKEY_OPACITY_DECREASE"),
                 category: Lang("CHEAT_CAT_WINDOW"),
                 description: Lang("HOTKEY_OPACITY_DECREASE"),
+                shortcut: "",
                 keywords: "window opacity transparent decrease",
                 restoreTarget: true,
                 action: (*) => AdjustOpacity(-20)
@@ -318,6 +330,7 @@ class CommandPaletteGui {
                 label: Lang("CHEAT_ACT_GHOST"),
                 category: Lang("CHEAT_CAT_WINDOW"),
                 description: Lang("CHEAT_ACT_GHOST"),
+                shortcut: "",
                 keywords: "window ghost transparency toggle",
                 restoreTarget: true,
                 action: (*) => ToggleGhostOpacity()
@@ -394,7 +407,7 @@ class CommandPaletteGui {
         for rankedEntry in rankedCommands {
             commandEntry := rankedEntry.item
             this.VisibleCommands.Push(commandEntry)
-            list.Add(, commandEntry.label, commandEntry.description, commandEntry.shortcut)
+            list.Add(, commandEntry.label, commandEntry.description, this.GetShortcut(commandEntry))
         }
 
         SendMessage(0x000B, 1, 0, list.Hwnd)
@@ -411,7 +424,7 @@ class CommandPaletteGui {
         labelText := StrLower(commandEntry.label)
         descriptionText := StrLower(commandEntry.description)
         categoryText := StrLower(commandEntry.category)
-        shortcutText := StrLower(commandEntry.shortcut)
+        shortcutText := StrLower(this.GetShortcut(commandEntry))
         keywordText := StrLower(commandEntry.keywords)
         searchableText := (labelText " "
             descriptionText " "
@@ -462,6 +475,10 @@ class CommandPaletteGui {
         }
 
         return matchScore
+    }
+
+    static GetShortcut(commandEntry) {
+        return commandEntry.HasProp("shortcut") ? commandEntry.shortcut : ""
     }
 
     static LoadRecentCommands() {
