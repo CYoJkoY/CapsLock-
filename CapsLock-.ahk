@@ -117,6 +117,7 @@ Language.SetCloudSyncDirtyCallback(ObjBindMethod(CloudSyncCoordinator, "MarkLoca
 
 Language.Load()
 ConfigManager.Load()
+Spotlight.Prepare()
 HotkeyRegistry.Initialize()
 Theme.Init()
 HistoryManager.Load()
