@@ -66,6 +66,9 @@ JumpToLine(*) {
 TerminateProcessByPid(*) {
 }
 
+RestartTaskManager(*) {
+}
+
 ToggleAlwaysOnTopWithOSD(*) {
 }
 

@@ -156,6 +156,12 @@ class HotkeyReference {
             },
             {
                 cat: "CHEAT_CAT_WINDOW",
+                keys: HotkeyRegistry.GetDisplayKey("restartTaskManager"),
+                desc: "HOTKEY_RESTART_TASK_MANAGER",
+                action: ((*) => RestartTaskManager())
+            },
+            {
+                cat: "CHEAT_CAT_WINDOW",
                 keys: HotkeyRegistry.GetDisplayKey("windowSwitcher"),
                 desc: "CHEAT_ACT_WINDOW_SWITCH",
                 action: ((*) => WindowSwitcherGui.Show())
