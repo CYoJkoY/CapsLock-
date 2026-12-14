@@ -1,5 +1,5 @@
 #Requires AutoHotkey v2.0
 
 class AppVersion {
-    static Current := "1.17.4"
+    static Current := "1.17.5"
 }
