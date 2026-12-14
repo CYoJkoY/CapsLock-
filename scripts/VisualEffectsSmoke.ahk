@@ -301,6 +301,35 @@ try {
     Check(!IsObject(Spotlight.DimGui), "disabled animation closes immediately")
 
     AppState.SpotlightAnimation := true
+    Spotlight.Prepare()
+    preparedBitmap := Spotlight.FeatherBitmap
+    Spotlight.Start()
+    Check(Spotlight.FeatherBitmap == preparedBitmap,
+        "first activation reuses the prebuilt feather bitmap")
+    Check(Spotlight.Expansion <= 0.15 && DimAlpha() == Spotlight.ActiveCfg.alpha,
+        "opening renders the dim layer immediately with a local clear region")
+    firstRegion := DllCall("gdi32\CreateRectRgn", "Int", 0, "Int", 0, "Int", 0, "Int", 0, "Ptr")
+    try
+        Check(DllCall("user32\GetWindowRgn", "Ptr", Spotlight.DimGui.Hwnd, "Ptr", firstRegion) >= 2,
+            "first activation submits a nonempty visible dim region")
+    finally
+        DllCall("gdi32\DeleteObject", "Ptr", firstRegion)
+    Sleep(250)
+    Spotlight.Stop()
+    Sleep(250)
+    Check(!IsObject(Spotlight.DimGui) && Spotlight.FeatherBitmap == preparedBitmap,
+        "normal close releases overlay windows and retains the feather cache")
+    Spotlight.Start()
+    Check(Spotlight.FeatherBitmap == preparedBitmap,
+        "reopening reuses the feather cache")
+    Spotlight.Stop(true)
+    Check(!Spotlight.FeatherBitmap && !Spotlight.FeatherHdc,
+        "immediate shutdown releases the cached bitmap and DC")
+    AppState.SpotlightRadius := 90
+    Spotlight.Refresh()
+    Check(Spotlight.FeatherSide == 2 * (90 + AppState.SpotlightSoftness)
+        && !IsObject(Spotlight.DimGui),
+        "inactive settings refresh prepares the new geometry without showing overlays")
     Spotlight.Start()
     Spotlight.Stop()
     Sleep(250)

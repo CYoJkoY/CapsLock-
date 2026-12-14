@@ -165,6 +165,15 @@ class Spotlight {
             CursorFx.RestoreCoordinates(context)
     }
 
+    static Prepare(*) {
+        cfg := this.Config()
+        if cfg.softness <= 0 {
+            this._DestroyFeatherBitmap()
+            return true
+        }
+        return this._BuildFeatherBitmap(cfg)
+    }
+
     static _Start() {
         if IsObject(this.DimGui) {
             this.Active := true
@@ -233,7 +242,7 @@ class Spotlight {
         this.Active := true
         this.Progress := cfg.animated ? 0.0 : 1.0
         this.Opacity := 1.0
-        this.Expansion := cfg.animated ? Sqrt(vw * vw + vh * vh) / cfg.radius + 1 : 0.0
+        this.Expansion := cfg.animated ? 0.15 : 0.0
         this._Transition(1)
         this.TimerCallback := ObjBindMethod(this, "_Tick")
         SetTimer(this.TimerCallback, cfg.interval)
@@ -245,7 +254,7 @@ class Spotlight {
     ; so removing the two windows fully restores the desktop.
     static Stop(immediate := false) {
         if immediate {
-            this._Destroy()
+            this._Destroy(true)
             return
         }
 
@@ -262,7 +271,7 @@ class Spotlight {
         this._Destroy()
     }
 
-    static _Destroy() {
+    static _Destroy(releaseCache := false) {
         try {
             if IsObject(this.TimerCallback)
                 SetTimer(this.TimerCallback, 0)
@@ -285,7 +294,8 @@ class Spotlight {
             this.DimGui := ""
         }
 
-        this._DestroyFeatherBitmap()
+        if releaseCache
+            this._DestroyFeatherBitmap()
         this._DestroyAnimationSurface()
 
         if this.HoleRegion {
@@ -308,8 +318,10 @@ class Spotlight {
 
     ; Re-apply the current settings without blinking the effect off and on.
     static Refresh(*) {
-        if !IsObject(this.DimGui)
+        if !IsObject(this.DimGui) {
+            this.Prepare()
             return
+        }
 
         cfg := this.Config()
         this.ActiveCfg := cfg
