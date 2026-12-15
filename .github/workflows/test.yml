@@ -95,6 +95,11 @@ jobs:
         timeout-minutes: 2
         run: .\scripts\ci\Invoke-Ahk.ps1 .\scripts\HotkeyRegistrySmoke.ahk -TimeoutSeconds 90
 
+      - name: High-frequency hotkey throttle regression
+        shell: pwsh
+        timeout-minutes: 2
+        run: .\scripts\ci\Invoke-Ahk.ps1 .\scripts\HotkeyThrottleSmoke.ahk -TimeoutSeconds 90
+
       - name: Spotlight and Dynamic Zoom visual effect checks
         shell: pwsh
         timeout-minutes: 2

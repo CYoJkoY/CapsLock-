@@ -47,6 +47,8 @@ CapsLock
 
 AutoHotkey v1 is not supported.
 
+CapsLock Extended disables AutoHotkey's hotkey frequency warning at startup. Even under rapid repeated input, it does not pause for the “N hotkeys have been received” confirmation dialog.
+
 <a name="readme-features"></a>
 
 ## <img src="assets/readme/icons/features.svg" width="20" height="20" alt=""> Features

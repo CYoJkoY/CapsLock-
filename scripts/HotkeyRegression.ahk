@@ -1884,6 +1884,15 @@ CheckRestartExplorer(root) {
         "Shift+R is bound to the Explorer restart")
 }
 
+CheckHotkeyThrottleSuppression(root) {
+    rootText := ReadText(root "\CapsLock-.ahk")
+    Check(
+        InStr(rootText, "A_HotkeyInterval := 0") > 0
+            && InStr(rootText, "A_HotkeyInterval := 0") < InStr(rootText, "Persistent()"),
+        "the hotkey throttle warning is disabled before the application starts"
+    )
+}
+
 CheckImageToPdfCommandOrder(root) {
     text := ReadText(root "\Core\ImageToPdf.ahk")
     defIndex := InStr(text, "_RunImageMagickPdf(exe, paths, outputPdf, logFile) {")
@@ -2188,6 +2197,7 @@ Main() {
     CheckImageToolsExtended(root)
     CheckWindowHoleMousePassthrough(root)
     CheckRestartExplorer(root)
+    CheckHotkeyThrottleSuppression(root)
     CheckImageToPdfCommandOrder(root)
     CheckMouseControlRegressions(root)
     CheckEveryFileIncluded(root, files)
