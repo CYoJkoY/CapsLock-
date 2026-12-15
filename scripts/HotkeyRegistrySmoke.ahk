@@ -66,7 +66,7 @@ JumpToLine(*) {
 TerminateProcessByPid(*) {
 }
 
-RestartTaskManager(*) {
+RestartExplorer(*) {
 }
 
 ToggleAlwaysOnTopWithOSD(*) {
@@ -225,6 +225,8 @@ Check(HotkeyRegistry.GetDisplayKey("fileDelete") == "CapsLock + Shift + D",
     "file deletion should default to CapsLock + Shift + D")
 Check(HotkeyRegistry.GetDisplayKey("tempFolder") == "CapsLock + Alt + Q",
     "legacy custom-binding defaults should remain readable")
+Check(HotkeyRegistry.Deserialize("version=3|restartTaskManager=+r")["restartExplorer"] == "+r",
+    "a saved Task Manager restart binding must migrate to the Explorer restart")
 for id in ["spotlight", "zoom"] {
     Check(!HotkeyRegistry.GetDefinition(id).HasProp("paletteOnly"), "visual shortcut should be direct: " id)
     Check(HotkeyRegistry._active.Has(id), "visual shortcut must register by default: " id)
@@ -256,12 +258,22 @@ Check(HotkeyRegistry.GetDisplayKey("spotlight") == "CapsLock + G",
     "settings display must use the migrated G binding")
 HotkeyRegistry.ResetDefaults()
 Check(HotkeyRegistry.Deserialize("spotlight=!g")["spotlight"] == "!g", "custom spotlight binding must survive")
-for id in ["pandoc", "tempFolder", "imageTools", "opacityIncrease", "opacityDecrease", "ghost"] {
+for id in ["pandoc", "tempFolder", "imageTools"] {
     definition := HotkeyRegistry.GetDefinition(id)
     Check(definition.HasProp("paletteOnly"), "low-frequency action should use the command palette: " id)
     Check(!HotkeyRegistry._active.Has(id), "palette-only action must not register a default hotkey: " id)
     for visibleDefinition in HotkeyRegistry.GetSettingsDefinitions()
         Check(visibleDefinition.id != id, "palette-only action should not clutter hotkey settings: " id)
+}
+for id in ["opacityIncrease", "opacityDecrease", "ghost"] {
+    definition := HotkeyRegistry.GetDefinition(id)
+    Check(!definition.HasProp("paletteOnly"), "mouse opacity gesture is bound directly: " id)
+    Check(HotkeyRegistry._active.Has(id), "mouse opacity gesture registers its default hotkey: " id)
+    visible := false
+    for visibleDefinition in HotkeyRegistry.GetSettingsDefinitions()
+        if visibleDefinition.id == id
+            visible := true
+    Check(visible, "mouse opacity gesture stays configurable: " id)
 }
 for id in ["cheatsheetF1", "maximize8", "maximizeNum8", "minimize2", "minimizeNum2",
     "fullscreen8", "fullscreenNum8", "hideTray2", "hideTrayNum2"] {

@@ -78,7 +78,9 @@ Shift shortcuts (`Shift + W` / `Shift + S`) are genuine chords: hold `CapsLock +
 | Files        | `Shift + D`                | Confirm, then permanently delete the selected Explorer or desktop files without using the Recycle Bin         |
 | Window       | `T`                        | Toggle always-on-top with a persistent pin badge                                                              |
 | Window       | `K`                        | Terminate a process by PID after confirmation                                                                 |
-| Window       | `Shift + R`                | Force-close and relaunch Windows Task Manager without a confirmation prompt                                   |
+| Window       | `Shift + R`                | Force-close and relaunch Windows Explorer without a confirmation prompt                                      |
+| Window       | `Left / Right click`       | Increase / decrease the active window opacity; hold to keep adjusting                                        |
+| Window       | `Middle click`             | Toggle 10% ghost mode on the active window                                                                    |
 | Window       | `L`                        | Search and activate an open window                                                                            |
 | Commands     | `R`                        | Search and execute built-in actions from the command palette                                                  |
 | Window       | `W`                        | Maximize / restore                                                                                            |

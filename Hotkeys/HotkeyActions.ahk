@@ -298,11 +298,11 @@ IsTextInputControlClass(controlClass) {
     return false
 }
 
-; Emergency recovery for a frozen or black Task Manager: force-close it and
-; start a fresh instance without any confirmation. It also starts Task Manager
-; when nothing is running, and repeated presses (keyboard auto-repeat) are
-; ignored so a held key cannot restart it over and over.
-RestartTaskManager(*) {
+; Emergency recovery for a black or unresponsive desktop shell: force-close
+; explorer.exe and start it again without any confirmation. It also starts
+; Explorer when nothing is running, and repeated presses (keyboard auto-repeat)
+; are ignored so a held key cannot restart it over and over.
+RestartExplorer(*) {
     static busy := false
     static lastRun := 0
     if busy
@@ -312,12 +312,12 @@ RestartTaskManager(*) {
     lastRun := A_TickCount
     busy := true
     try {
-        if ProcessExist("taskmgr.exe") {
+        if ProcessExist("explorer.exe") {
             try
-                RunWait(A_WinDir "\System32\taskkill.exe /F /IM taskmgr.exe", , "Hide")
+                RunWait(A_WinDir "\System32\taskkill.exe /F /IM explorer.exe", , "Hide")
             catch {
             }
-            if ProcessExist("taskmgr.exe") && !ProcessWaitClose("taskmgr.exe", 2) {
+            if ProcessExist("explorer.exe") && !ProcessWaitClose("explorer.exe", 2) {
                 ShowToolTip(
                     Lang(
                         "MSG_PROCESS_CLOSE_FAILED",
@@ -328,7 +328,7 @@ RestartTaskManager(*) {
             }
         }
         try
-            Run("taskmgr.exe")
+            Run("explorer.exe")
         catch as caughtError
             ShowToolTip(caughtError.Message, 2200)
     } finally {
