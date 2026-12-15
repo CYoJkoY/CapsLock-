@@ -1,5 +1,6 @@
 #Requires AutoHotkey v2.0
 #SingleInstance Force
+A_HotkeyInterval := 0
 Persistent()
 
 FileInstall("lang.csv", A_ScriptDir "\lang.csv", 1)
