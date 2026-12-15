@@ -1867,6 +1867,21 @@ CheckWindowHoleMousePassthrough(root) {
         && InStr(registry, 'id: "opacityDecrease"') > 0
         && InStr(registry, 'id: "ghost"') > 0,
         "mouse opacity shortcuts are registered")
+    Check(InStr(registry, 'default: "LButton"') > 0
+        && InStr(registry, 'default: "RButton"') > 0
+        && InStr(registry, 'default: "MButton"') > 0,
+        "mouse opacity shortcuts keep their left, right, and middle button defaults")
+}
+
+CheckRestartExplorer(root) {
+    actions := ReadText(root "\Hotkeys\HotkeyActions.ahk")
+    registry := ReadText(root "\Hotkeys\HotkeyRegistry.ahk")
+    Check(InStr(actions, "RestartExplorer(*) {") > 0
+        && InStr(actions, 'taskkill.exe /F /IM explorer.exe') > 0
+        && InStr(actions, 'Run("explorer.exe")') > 0,
+        "restart recovery force-closes and relaunches Explorer")
+    Check(InStr(registry, 'id: "restartExplorer", group: "tools", default: "+r"') > 0,
+        "Shift+R is bound to the Explorer restart")
 }
 
 CheckImageToPdfCommandOrder(root) {
@@ -2172,6 +2187,7 @@ Main() {
     CheckImageToolsDefaultOutput(root)
     CheckImageToolsExtended(root)
     CheckWindowHoleMousePassthrough(root)
+    CheckRestartExplorer(root)
     CheckImageToPdfCommandOrder(root)
     CheckMouseControlRegressions(root)
     CheckEveryFileIncluded(root, files)

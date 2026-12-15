@@ -156,9 +156,9 @@ class HotkeyReference {
             },
             {
                 cat: "CHEAT_CAT_WINDOW",
-                keys: HotkeyRegistry.GetDisplayKey("restartTaskManager"),
-                desc: "HOTKEY_RESTART_TASK_MANAGER",
-                action: ((*) => RestartTaskManager())
+                keys: HotkeyRegistry.GetDisplayKey("restartExplorer"),
+                desc: "HOTKEY_RESTART_EXPLORER",
+                action: ((*) => RestartExplorer())
             },
             {
                 cat: "CHEAT_CAT_WINDOW",
@@ -195,6 +195,18 @@ class HotkeyReference {
                 keys: HotkeyRegistry.GetDisplayKey("windowHole"),
                 desc: "CHEAT_ACT_WINDOW_HOLE",
                 action: ((*) => WindowHole.Toggle())
+            },
+            {
+                cat: "CHEAT_CAT_WINDOW",
+                keys: HotkeyRegistry.GetDisplayKeys(["opacityIncrease", "opacityDecrease"]),
+                desc: "HOTKEY_OPACITY_INCREASE",
+                action: ((*) => AdjustOpacityShortcut("opacityIncrease", 20))
+            },
+            {
+                cat: "CHEAT_CAT_WINDOW",
+                keys: HotkeyRegistry.GetDisplayKey("ghost"),
+                desc: "CHEAT_ACT_GHOST",
+                action: ((*) => ToggleGhostOpacity())
             },
             {
                 cat: "CHEAT_CAT_WINDOW",

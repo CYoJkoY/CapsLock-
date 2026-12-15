@@ -144,14 +144,14 @@ class CommandPaletteGui {
             action: (*) => WindowSwitcherGui.Show()
         })
         commands.Push({
-            id: "restart-task-manager",
-            label: Lang("HOTKEY_RESTART_TASK_MANAGER"),
+            id: "restart-explorer",
+            label: Lang("HOTKEY_RESTART_EXPLORER"),
             category: Lang("CHEAT_CAT_WINDOW"),
-            description: Lang("HOTKEY_RESTART_TASK_MANAGER"),
-            shortcut: this.Shortcut("restartTaskManager"),
-            keywords: "task manager taskmgr restart relaunch",
+            description: Lang("HOTKEY_RESTART_EXPLORER"),
+            shortcut: this.Shortcut("restartExplorer"),
+            keywords: "explorer desktop shell restart relaunch taskbar",
             restoreTarget: false,
-            action: (*) => RestartTaskManager()
+            action: (*) => RestartExplorer()
         })
         commands.Push({
             id: "hotkey-reference",

@@ -18,7 +18,7 @@ class HotkeyRegistry {
         {id: "pandoc", group: "tools", default: "p", labelKey: "HOTKEY_PANDOC", action: ((*) => ConvertWithPandoc()), paletteOnly: true},
         {id: "tempFolder", group: "tools", default: "!q", labelKey: "HOTKEY_TEMP_FOLDER", action: ((*) => OpenTempFolder()), paletteOnly: true},
         {id: "commandPalette", group: "tools", default: "r", labelKey: "HOTKEY_COMMAND_PALETTE", action: ((*) => CommandPaletteGui.Show())},
-        {id: "restartTaskManager", group: "tools", default: "+r", labelKey: "HOTKEY_RESTART_TASK_MANAGER", action: ((*) => RestartTaskManager())},
+        {id: "restartExplorer", group: "tools", default: "+r", labelKey: "HOTKEY_RESTART_EXPLORER", action: ((*) => RestartExplorer())},
         {id: "cheatsheet", group: "tools", default: "h", labelKey: "HOTKEY_CHEATSHEET", action: ((*) => HotkeyReferenceGui.Toggle())},
         {id: "cheatsheetF1", group: "tools", default: "F1", labelKey: "HOTKEY_CHEATSHEET_F1", action: ((*) => HotkeyReferenceGui.Toggle()), legacy: true},
         {id: "settings", group: "tools", default: ",", labelKey: "HOTKEY_SETTINGS", action: ((*) => SettingsGui.Toggle())},
@@ -51,9 +51,9 @@ class HotkeyRegistry {
         {id: "hideTray", group: "window", default: "+s", labelKey: "CHEAT_ACT_HIDE_TRAY", action: ((*) => (DeactivateShiftLayer(), TrayHider.HideActive()))},
         {id: "hideTray2", group: "window", default: "+2", labelKey: "CHEAT_ACT_HIDE_TRAY", action: ((*) => (DeactivateShiftLayer(), TrayHider.HideActive())), legacy: true},
         {id: "hideTrayNum2", group: "window", default: "+Numpad2", labelKey: "CHEAT_ACT_HIDE_TRAY", action: ((*) => (DeactivateShiftLayer(), TrayHider.HideActive())), legacy: true},
-        {id: "opacityIncrease", group: "window", default: "LButton", labelKey: "HOTKEY_OPACITY_INCREASE", action: ((*) => AdjustOpacityShortcut("opacityIncrease", 20)), opacity: true, paletteOnly: true},
-        {id: "opacityDecrease", group: "window", default: "RButton", labelKey: "HOTKEY_OPACITY_DECREASE", action: ((*) => AdjustOpacityShortcut("opacityDecrease", -20)), opacity: true, paletteOnly: true},
-        {id: "ghost", group: "window", default: "MButton", labelKey: "CHEAT_ACT_GHOST", action: ((*) => ToggleGhostOpacity()), opacity: true, paletteOnly: true}
+        {id: "opacityIncrease", group: "window", default: "LButton", labelKey: "HOTKEY_OPACITY_INCREASE", action: ((*) => AdjustOpacityShortcut("opacityIncrease", 20)), opacity: true},
+        {id: "opacityDecrease", group: "window", default: "RButton", labelKey: "HOTKEY_OPACITY_DECREASE", action: ((*) => AdjustOpacityShortcut("opacityDecrease", -20)), opacity: true},
+        {id: "ghost", group: "window", default: "MButton", labelKey: "CHEAT_ACT_GHOST", action: ((*) => ToggleGhostOpacity()), opacity: true}
     ]
 
     static _active := Map()
@@ -209,6 +209,8 @@ class HotkeyRegistry {
             if separator <= 1
                 continue
             id := SubStr(item, 1, separator - 1)
+            if id == "restartTaskManager"
+                id := "restartExplorer"
             suffix := this.NormalizeSuffix(SubStr(item, separator + 1))
             if !known.Has(id) || !this.IsValidSuffix(known[id], suffix)
                 continue
