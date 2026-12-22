@@ -16,6 +16,16 @@ if (
     ExitApp(1)
 }
 
+cheatsheetLayoutSource := FileRead(A_ScriptDir "\..\UI\Cheatsheet.ahk", "UTF-8")
+if (
+    !InStr(cheatsheetLayoutSource, "subtitleCtrl.GetPos(, &subtitleY, , &subtitleH)")
+    || !InStr(cheatsheetLayoutSource, "this.searchY := searchY")
+    || InStr(cheatsheetLayoutSource, "TITLE_AREA_H")
+) {
+    FileAppend("FAIL: cheatsheet search layout no longer follows the measured subtitle position`n", "*")
+    ExitApp(1)
+}
+
 AppState.History := []
 Loop 120 {
     entryText := "Test Entry " A_Index

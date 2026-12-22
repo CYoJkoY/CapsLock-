@@ -13,12 +13,12 @@ class HotkeyReferenceGui {
     static listView   := ""
     static searchBox  := ""
     static statusBar  := ""
+    static searchY    := 0
     static rows       := []
     static visible    := []
 
     ; --- Layout constants (kept in sync with History\FullHistoryGui.ahk) ---
     static MARGIN        := 16
-    static TITLE_AREA_H  := 56
     static SEPARATOR_H   := 2
     static SEARCH_AREA_H := 34
     static STATUS_H      := 28
@@ -41,8 +41,6 @@ class HotkeyReferenceGui {
 
     static Show() {
         margin := this.MARGIN
-        searchY := margin + this.TITLE_AREA_H + this.SEPARATOR_H + this.GAP
-        lvY := searchY + this.SEARCH_AREA_H + this.GAP
 
         myGui := Gui("+Resize +DPIScale +MinSize620x360", Lang("CHEAT_TITLE"))
         ThemeHelper.StyleGui(myGui)
@@ -50,9 +48,21 @@ class HotkeyReferenceGui {
         myGui.OnEvent("Escape", (*) => HotkeyReferenceGui.Close())
         myGui.OnEvent("Size", (g, minmax, w, h) => HotkeyReferenceGui.Resize(g, w, h))
 
-        ThemeHelper.AddTitle(myGui, Lang("CHEAT_TITLE"), 640)
-        ThemeHelper.AddSubtitle(myGui, Lang("CHEAT_HINT"), 640)
-        ThemeHelper.AddSeparator(myGui, 640)
+        titleCtrl := ThemeHelper.AddTitle(myGui, Lang("CHEAT_TITLE"), 640)
+        titleCtrl.Move(margin, margin)
+        titleCtrl.GetPos(, &titleY, , &titleH)
+
+        subtitleCtrl := ThemeHelper.AddSubtitle(myGui, Lang("CHEAT_HINT"), 640)
+        subtitleCtrl.Move(margin, titleY + titleH + 4)
+        subtitleCtrl.GetPos(, &subtitleY, , &subtitleH)
+
+        sepY := subtitleY + subtitleH + this.GAP
+        separatorCtrl := ThemeHelper.AddSeparator(myGui, 640)
+        separatorCtrl.Move(margin, sepY)
+
+        searchY := sepY + this.SEPARATOR_H + this.GAP
+        this.searchY := searchY
+        lvY := searchY + this.SEARCH_AREA_H + this.GAP
 
         myGui.SetFont("s10 c" Theme.TextMuted, ThemeHelper.ReadingStack())
         search := myGui.Add(
@@ -152,7 +162,10 @@ class HotkeyReferenceGui {
             return
 
         margin := this.MARGIN
-        searchY := margin + this.TITLE_AREA_H + this.SEPARATOR_H + this.GAP
+        if !this.searchY
+            return
+
+        searchY := this.searchY
         lvY := searchY + this.SEARCH_AREA_H + this.GAP
         lvH := h - lvY - this.STATUS_H - this.GAP * 2
         if lvH < 120
@@ -175,6 +188,7 @@ class HotkeyReferenceGui {
         this.listView := ""
         this.searchBox := ""
         this.statusBar := ""
+        this.searchY := 0
         this.rows := []
         this.visible := []
     }
