@@ -1,73 +1,39 @@
 #Requires AutoHotkey v2.0
 
-class HistoryPasteUtils {
-    static GetPathType(text) {
-        if PathDetector.IsImagePathsText(text)
-            return { type: "image" }
-
-        files := PathDetector.GetValidPathsFromText(text, "file")
-        folders := PathDetector.GetValidPathsFromText(text, "folder")
-
-        if files.Length && folders.Length
-            return { type: "mixed", files: files, folders: folders }
-
-        if files.Length
-            return { type: "file", files: files }
-
-        if folders.Length
-            return { type: "folder", folders: folders }
-
-        return { type: "plain" }
-    }
-}
-
 PasteAsPlainText(content, tooltipMsg := "", targetHwnd := 0) {
-    backup := A_Clipboard
-
-    AppState.IgnoreNextClipChange := true
-    A_Clipboard := content
-
-    ActivateAndPaste(targetHwnd)
-    Sleep(300)
-
-    AppState.IgnoreNextClipChange := true
-    A_Clipboard := backup
-
-    if tooltipMsg != ""
+    pasted := PasteClipboardPayload((*) => WritePasteText(content), targetHwnd)
+    if pasted && tooltipMsg != ""
         ShowToolTip(tooltipMsg, 2000)
-
-    return true
+    else if !pasted
+        ShowToolTip(Lang("MSG_TARGET_WINDOW_GONE"), 1800)
+    return pasted
 }
 
-PasteImagesAsPdf(imagePathText) {
-    original := A_Clipboard
-
-    AppState.IgnoreNextClipChange := true
-    A_Clipboard := imagePathText
-
-    pdfPath := ProcessImagePathsToPDF()
-
-    AppState.IgnoreNextClipChange := true
-    A_Clipboard := original
+PasteImagesAsPdf(paths) {
+    pdfPath := ProcessImagePathsToPDF(paths)
 
     if pdfPath == "" {
         ShowToolTip(Lang("MSG_IMAGE_PDF_FAIL"), 2000)
         return
     }
 
-    PasteFile(pdfPath, "pdf")
+    try
+        return PasteFile(pdfPath, "pdf")
+    finally
+        CleanupManager.ScheduleDeletion(pdfPath)
 }
 
 PasteSingleFile(historyItem, activate := true) {
     textToPaste := historyItem["text"]
 
-    if FileHelper.ShouldIgnore(textToPaste) {
+    info := PathDetector.Classify(textToPaste)
+    if info.type == "ignored" {
         ShowToolTip(Lang("MSG_FILE_IGNORED"), 1500)
         return
     }
 
-    if PathDetector.IsImagePathsText(textToPaste) {
-        PasteImagesAsPdf(textToPaste)
+    if info.type == "image" {
+        PasteImagesAsPdf(info.files)
         return
     }
 
@@ -81,30 +47,40 @@ PasteSingleFile(historyItem, activate := true) {
 PasteAsMultipleFiles(textArray) {
     tempFiles := []
 
-    for item in textArray {
-        if Type(item) == "Map" {
-            textToWrite := item["text"]
-            sourceInfo := _GetHistorySourceInfo(item)
-        } else {
-            textToWrite := item
-            sourceInfo := _GetNowSourceInfo()
+    try {
+        for item in textArray {
+            if Type(item) == "Map" {
+                textToWrite := item["text"]
+                sourceInfo := _GetHistorySourceInfo(item)
+            } else {
+                textToWrite := item
+                sourceInfo := _GetNowSourceInfo()
+            }
+
+            full := "; " sourceInfo "`n`n" textToWrite
+            tempFile := AppState.NextTempFile("ClipTemp", "txt")
+            tempFiles.Push(tempFile)
+            FileAppend(full, tempFile, "UTF-8")
         }
-
-        full := "; " sourceInfo "`n`n" textToWrite
-        tempFile := A_Temp "\ClipTemp_" A_TickCount "_" A_Index ".txt"
-
-        FileAppend(full, tempFile, "UTF-8")
-        tempFiles.Push(tempFile)
+    } catch {
+        for filePath in tempFiles
+            try FileDelete(filePath)
+        ShowToolTip(Lang("MSG_TEMP_WRITE_FAILED"), 2000)
+        return false
     }
 
     if tempFiles.Length == 0
         return
 
-    ClipboardHelper.SetClipboardFiles(tempFiles)
-    ActivateAndPaste()
-
-    for f in tempFiles
-        CleanupManager.ScheduleDeletion(f)
+    try
+        pasted := PasteClipboardPayload((*) => ClipboardHelper.SetClipboardFiles(tempFiles))
+    finally {
+        for filePath in tempFiles
+            CleanupManager.ScheduleDeletion(filePath)
+    }
+    if !pasted
+        ShowToolTip(Lang("MSG_TARGET_WINDOW_GONE"), 1800)
+    return pasted
 }
 
 PastePlainTextWithSource(historyItem) {
@@ -122,18 +98,18 @@ HandlePlainText(historyItem) {
     )
 }
 
-PasteAsFile(historyItem) {
-    target := historyItem["text"]
-    sourceInfo := _GetHistorySourceInfo(historyItem)
-
-    if PathDetector.IsImagePathsText(target) {
-        PasteImagesAsPdf(target)
+PasteAsFile(historyItem, pathInfo?) {
+    if !IsSet(pathInfo)
+        pathInfo := PathDetector.Classify(historyItem["text"])
+    if pathInfo.type == "image" {
+        PasteImagesAsPdf(pathInfo.files)
         return
     }
-
-    pathInfo := HistoryPasteUtils.GetPathType(target)
-
-    if pathInfo.type == "plain" {
+    if pathInfo.type == "ignored" {
+        ShowToolTip(Lang("MSG_ALL_PATHS_IGNORED"), 1500)
+        return
+    }
+    if pathInfo.type == "plain" || pathInfo.type == "empty" {
         if AppState.PasteMode == 2
             HandlePlainText(historyItem)
         else
@@ -141,148 +117,38 @@ PasteAsFile(historyItem) {
         return
     }
 
-    if AppState.PasteMode == 2 {
-        switch pathInfo.type {
-            case "file":
-                validFiles := _FilterIgnored(pathInfo.files)
-
-                if validFiles.Length == 0 {
-                    ShowToolTip(Lang("MSG_ALL_FILES_IGNORED"), 1500)
-                    return
-                }
-
-                if validFiles.Length == 1
-                    _PasteSingleFileAsText(validFiles[1], sourceInfo)
-                else
-                    _PasteMultipleFilesAsText(validFiles, sourceInfo)
-
-            case "folder":
-                validFolders := _FilterIgnored(pathInfo.folders)
-
-                if validFolders.Length == 0 {
-                    ShowToolTip(Lang("MSG_ALL_FOLDERS_IGNORED"), 1500)
-                    return
-                }
-
-                _PasteMultipleFoldersAsText(validFolders, sourceInfo)
-
-            case "mixed":
-                validFiles := _FilterIgnored(pathInfo.files)
-                validFolders := _FilterIgnored(pathInfo.folders)
-
-                if validFiles.Length == 0 && validFolders.Length == 0 {
-                    ShowToolTip(Lang("MSG_ALL_PATHS_IGNORED"), 1500)
-                    return
-                }
-
-                _PasteMixedPathsAsText(validFiles, validFolders, sourceInfo)
-        }
+    sourceInfo := _GetHistorySourceInfo(historyItem)
+    validFiles := pathInfo.files
+    validFolders := pathInfo.folders
+    asText := AppState.PasteMode == 2
+    if pathInfo.type == "file" && validFiles.Length == 1 {
+        message := Lang("MSG_PASTE_FILE_TYPE", "", "text")
+        if !asText
+            return _PasteTempWithSourceHeader(sourceInfo, validFiles[1], message)
+        content := FileHelper.ReadFileContentSafe(validFiles[1], &failed)
     } else {
+        allFiles := validFolders.Length ? _CollectAllFiles(validFiles, validFolders) : validFiles
+        if !allFiles.Length {
+            ShowToolTip(Lang("MSG_FOLDER_EMPTY_OR_IGNORED"), 1500)
+            return
+        }
+        content := FileHelper.MergeFilteredFiles(allFiles, &failed)
         switch pathInfo.type {
-            case "file":
-                if pathInfo.files.Length == 1 && !FileHelper.ShouldIgnore(pathInfo.files[1]) {
-                    PasteSingleFile(historyItem, true)
-                    return
-                }
-
-                validFiles := _FilterIgnored(pathInfo.files)
-
-                if validFiles.Length == 0 {
-                    ShowToolTip(Lang("MSG_ALL_FILES_IGNORED"), 1500)
-                    return
-                }
-
-                merged := FileHelper.ReadMultipleFilesAsText(validFiles)
-
-                if merged != ""
-                    _PasteTempWithSourceHeader(sourceInfo, merged, Lang("MSG_PASTE_FILES", "", validFiles.Length))
-                else
-                    ShowToolTip(Lang("MSG_FILES_EMPTY"), 1500)
-
-            case "folder":
-                validFolders := _FilterIgnored(pathInfo.folders)
-
-                if validFolders.Length == 0 {
-                    ShowToolTip(Lang("MSG_ALL_FOLDERS_IGNORED"), 1500)
-                    return
-                }
-
-                merged := FileHelper.ReadMultipleFoldersAsText(validFolders)
-
-                if merged != ""
-                    _PasteTempWithSourceHeader(sourceInfo, merged, Lang("MSG_FOLDER_MERGED"))
-                else
-                    ShowToolTip(Lang("MSG_FOLDER_EMPTY_OR_IGNORED"), 1500)
-
-            case "mixed":
-                validFiles := _FilterIgnored(pathInfo.files)
-                validFolders := _FilterIgnored(pathInfo.folders)
-
-                if validFiles.Length == 0 && validFolders.Length == 0 {
-                    ShowToolTip(Lang("MSG_ALL_PATHS_IGNORED"), 1500)
-                    return
-                }
-
-                allFiles := _CollectAllFiles(validFiles, validFolders)
-                merged := FileHelper.ReadMultipleFilesAsText(allFiles)
-
-                if merged != ""
-                    _PasteTempWithSourceHeader(sourceInfo, merged, Lang("MSG_PASTE_MIXED", "", validFiles.Length, validFolders.Length))
-                else
-                    ShowToolTip(Lang("MSG_FILES_EMPTY"), 1500)
+            case "file": message := Lang("MSG_PASTE_FILES", "", validFiles.Length)
+            case "folder": message := asText ? Lang("MSG_PASTE_FOLDERS", "", validFolders.Length) : Lang("MSG_FOLDER_MERGED")
+            case "mixed": message := Lang("MSG_PASTE_MIXED", "", validFiles.Length, validFolders.Length)
         }
     }
-}
-
-_PasteSingleFileAsText(filePath, sourceInfo) {
-    content := FileHelper.ReadFileContentSafe(filePath)
-
     if content == "" {
-        ShowToolTip(Lang("MSG_FILES_EMPTY"), 1500)
+        ShowToolTip(Lang(failed ? "MSG_FILE_READ_FAILED" : "MSG_FILES_EMPTY"), 2000)
         return
     }
-
-    _PasteTextWithSourceHeader(sourceInfo, content, Lang("MSG_PASTE_FILE_TYPE", "", "text"))
-}
-
-_PasteMultipleFilesAsText(filePaths, sourceInfo) {
-    merged := FileHelper.ReadMultipleFilesAsText(filePaths)
-
-    if merged == "" {
-        ShowToolTip(Lang("MSG_FILES_EMPTY"), 1500)
-        return
-    }
-
-    _PasteTextWithSourceHeader(sourceInfo, merged, Lang("MSG_PASTE_FILES", "", filePaths.Length))
-}
-
-_PasteMultipleFoldersAsText(folderPaths, sourceInfo) {
-    merged := FileHelper.ReadMultipleFoldersAsText(folderPaths)
-
-    if merged == "" {
-        ShowToolTip(Lang("MSG_FOLDER_EMPTY_OR_IGNORED"), 1500)
-        return
-    }
-
-    _PasteTextWithSourceHeader(sourceInfo, merged, Lang("MSG_PASTE_FOLDERS", "", folderPaths.Length))
-}
-
-_PasteMixedPathsAsText(filePaths, folderPaths, sourceInfo) {
-    allFiles := _CollectAllFiles(filePaths, folderPaths)
-
-    if allFiles.Length == 0 {
-        ShowToolTip(Lang("MSG_ALL_PATHS_IGNORED"), 1500)
-        return
-    }
-
-    merged := FileHelper.ReadMultipleFilesAsText(allFiles)
-
-    if merged == "" {
-        ShowToolTip(Lang("MSG_FILES_EMPTY"), 1500)
-        return
-    }
-
-    _PasteTextWithSourceHeader(sourceInfo, merged, Lang("MSG_PASTE_MIXED", "", filePaths.Length, folderPaths.Length))
+    if failed
+        message := Lang("MSG_FILES_SKIPPED", "", failed)
+    if asText
+        _PasteTextWithSourceHeader(sourceInfo, content, message)
+    else
+        _PasteTempWithSourceHeader(sourceInfo, content, message)
 }
 
 _GetHistorySourceInfo(historyItem) {
@@ -301,32 +167,13 @@ _PasteTempWithSourceHeader(sourceInfo, content, tooltipMsg := "") {
     PasteTempText("; " sourceInfo "`n`n" content, tooltipMsg)
 }
 
-_FilterIgnored(paths) {
-    valid := []
-
-    for path in paths {
-        if !FileHelper.ShouldIgnore(path)
-            valid.Push(path)
-    }
-
-    return valid
-}
-
 ; Collect all files from a mix of individual files and folders.
 ; FileHelper.CollectFilesFromFolder() already applies ShouldIgnore internally,
 ; so we skip redundant ShouldIgnore checks on collected files.
 _CollectAllFiles(files, folders) {
-    allFiles := []
-
-    for f in files
-        allFiles.Push(f)
-
-    for fd in folders {
-        collected := FileHelper.CollectFilesFromFolder(fd, true)
-        ; No redundant ShouldIgnore here - CollectFilesFromFolder already filters
-        for cf in collected
-            allFiles.Push(cf)
-    }
+    allFiles := files.Clone()
+    for folder in folders
+        FileHelper.CollectFilesFromFolder(folder, true, allFiles)
 
     return allFiles
 }

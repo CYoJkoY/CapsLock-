@@ -2,6 +2,8 @@
 #SingleInstance Off
 
 #Include "..\Config\Globals.ahk"
+#Include "..\Core\Clipboard.ahk"
+#Include "..\Core\ClipboardPaste.ahk"
 #Include "..\UI\Theme.ahk"
 #Include "..\UI\ThemeHelper.ahk"
 #Include "..\UI\OSD.ahk"
@@ -23,6 +25,8 @@ class Logger {
 }
 class HistoryManager {
     static revision := 1
+    static savePending := false
+    static ScheduleSave() => this.savePending := true
 }
 class HotkeyRegistry {
     static GetDisplayKey(id) => "CapsLock + Ctrl + " (id == "queueStop" ? "Esc" : "V")
@@ -48,6 +52,7 @@ Lang(key, default := "", params*) {
 
 ShowToolTip(text, duration := 1500) => OSD.ShowNotification(text, duration)
 WindowIsOwnProcess(*) => true
+PasteTempText(*) => false
 WindowHandleAlive(hwnd) => !!WinExist("ahk_id " hwnd)
 PasteAsMultipleFiles(*) {
 }
@@ -59,7 +64,12 @@ PasteSingleFile(*) {
 }
 PasteAsPlainText(*) {
 }
-Join(*) => ""
+Join(items, separator) {
+    result := ""
+    for item in items
+        result .= (A_Index == 1 ? "" : separator) item
+    return result
+}
 
 Check(condition, message) {
     if condition
@@ -104,5 +114,18 @@ for column in [2, 5] {
     OSD.DestroyOSD(OSD.currentHwnd)
 }
 
-FileAppend("PASS: native history queue selection, action layout, and multiline progress checks succeeded`n", "*")
+ShowFullHistoryGui()
+historyGui := AppState.FullHistoryGui
+historyGui.ListView.Modify(1, "Check")
+AppState.History.InsertAt(1, Map("text", "new", "time", "2026-12-08 10:02:00"))
+HistoryManager.revision++
+DeleteSelectedFullHistoryEntries(historyGui)
+Check(AppState.History.Length == 3 && !HistoryManager.savePending, "stale row deleted a different entry")
+historyGui.ListView.Modify(1, "Check")
+historyGui.ListView.Modify(3, "Check")
+DeleteSelectedFullHistoryEntries(historyGui)
+Check(AppState.History.Length == 1 && AppState.History[1]["text"] == "first", "batch removed wrong entries")
+Check(HistoryManager.savePending, "batch deletion was not scheduled for persistence")
+CloseFullHistoryGui(historyGui)
+FileAppend("PASS: history selection, batch deletion, layout, and multiline progress checks succeeded`n", "*")
 ExitApp(0)

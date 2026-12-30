@@ -28,7 +28,50 @@ class AppState {
 
     ; --- Runtime State ---
     static LastManualClipboard := ""
-    static IgnoreNextClipChange := false
+    static CopyingPlainText := false
+    static Pasting := false
+    static InternalClipboardSequence := 0
+    static TempFileCounter := 0
+
+    static NextTempFile(prefix, extension, suffix := "") {
+        static session := DllCall("GetCurrentProcessId", "UInt") "_" A_TickCount
+        suffix := RegExReplace(suffix, '[\\/:*?"<>|]', "_")
+        if !RegExMatch(extension, "^[A-Za-z0-9]{1,16}$") || !RegExMatch(prefix, "^[A-Za-z0-9_]{1,40}$")
+            throw ValueError("Invalid temporary file name", -1, prefix "." extension)
+
+        loop 10000 {
+            counter := ++this.TempFileCounter
+            base := A_Temp "\" prefix "_" session "_" counter
+            budget := 240 - StrLen(base) - StrLen(extension) - 1
+            if budget < 0
+                throw ValueError("Temporary directory path is too long", -1, A_Temp)
+            candidate := base (budget ? SubStr(suffix, 1, budget) : "") "." extension
+            if !FileExist(candidate)
+                return candidate
+        }
+        throw Error("Unable to allocate a unique temporary file", -1, prefix)
+    }
+
+    static ClipboardSequence() => DllCall("GetClipboardSequenceNumber", "UInt")
+
+    static WriteClipboard(value) {
+        previous := Critical("On")
+        try {
+            A_Clipboard := value
+            this.MarkInternalClipboardChange()
+            return true
+        } finally {
+            Critical(previous)
+        }
+    }
+
+    static MarkInternalClipboardChange() {
+        return this.InternalClipboardSequence := this.ClipboardSequence()
+    }
+
+    static IsInternalClipboardChange(sequence) {
+        return sequence != 0 && sequence == this.InternalClipboardSequence
+    }
     static FullHistoryGui := ""
     static SettingsGui := ""
     static MenuPosX := 0

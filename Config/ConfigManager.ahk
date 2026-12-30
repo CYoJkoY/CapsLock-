@@ -1,6 +1,14 @@
 ﻿#Requires AutoHotkey v2.0
 
 class ConfigManager {
+    static _Integer(value, fallback, minimum, maximum := 2147483647) {
+        value := Trim(value)
+        if !(value ~= "^\d{1,10}$")
+            return fallback
+        number := Integer(value)
+        return number >= minimum && number <= maximum ? number : fallback
+    }
+
     static Load() {
         cfg := AppState.ConfigFile
 
@@ -17,14 +25,14 @@ class ConfigManager {
         if !FileExist(cfg)
             return
 
-        AppState.DeleteMode := IniRead(cfg, "Cleanup", "deleteMode", 1)
-        AppState.DeleteDelay := IniRead(cfg, "Cleanup", "deleteDelay", 10)
-        AppState.CleanupInterval := IniRead(cfg, "Cleanup", "cleanupInterval", 30)
+        AppState.DeleteMode := this._Integer(IniRead(cfg, "Cleanup", "deleteMode", ""), 1, 1, 3)
+        AppState.DeleteDelay := this._Integer(IniRead(cfg, "Cleanup", "deleteDelay", ""), 10, 1, 4294967)
+        AppState.CleanupInterval := this._Integer(IniRead(cfg, "Cleanup", "cleanupInterval", ""), 30, 1, 4294967)
         AppState.ImageMagickExe := IniRead(cfg, "ImageMagick", "Path", "")
-        AppState.MaxHistory := IniRead(cfg, "History", "maxHistory", 10000)
-        AppState.PasteMode := IniRead(cfg, "General", "pasteMode", 1)
+        AppState.MaxHistory := this._Integer(IniRead(cfg, "History", "maxHistory", ""), 10000, 0)
+        AppState.PasteMode := this._Integer(IniRead(cfg, "General", "pasteMode", ""), 1, 1, 2)
         AppState.AutoCleanEnabled := IniRead(cfg, "General", "autoClean", "0") == "1"
-        AppState.MaxHistoryItems := Integer(IniRead(cfg, "General", "maxHistoryItems", "500"))
+        AppState.MaxHistoryItems := this._Integer(IniRead(cfg, "General", "maxHistoryItems", ""), 500, 1)
         AppState.QuickPhraseEnabled := IniRead(cfg, "QuickPhrase", "enabled", "1") == "1"
         AppState.ThemeMode := StrLower(Trim(IniRead(cfg, "UI", "theme", "dark")))
         AppState.PandocExe := IniRead(cfg, "Pandoc", "Path", "")

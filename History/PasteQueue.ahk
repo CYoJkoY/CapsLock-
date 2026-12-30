@@ -5,8 +5,6 @@ class PasteQueue {
     static Position := 0
     static Busy := false
     static ProgressDuration := 4000
-    static PasteDelay := 300
-    static RestoreDelay := 50
 
     static IsActive() {
         return this.Position >= 1 && this.Position <= this.Items.Length
@@ -90,29 +88,10 @@ class PasteQueue {
             this._ShowProgress("QUEUE_TARGET_REQUIRED")
             return false
         }
-        backup := ClipboardAll()
-        previousIgnore := AppState.IgnoreNextClipChange
-        try {
-            AppState.IgnoreNextClipChange := true
-            A_Clipboard := text
-            if !ClipWait(1) || !WinActive("ahk_id " targetHwnd)
-                throw Error("Paste target or clipboard is unavailable")
-            Send("^v")
-            Sleep(this.PasteDelay)
-        } finally {
-            this._RestoreClipboard(backup, previousIgnore)
-        }
-        return true
-    }
-
-    static _RestoreClipboard(backup, previousIgnore) {
-        try {
-            AppState.IgnoreNextClipChange := true
-            A_Clipboard := backup
-            Sleep(this.RestoreDelay)
-        } finally {
-            AppState.IgnoreNextClipChange := previousIgnore
-        }
+        if PasteClipboardPayload((*) => WritePasteText(text), targetHwnd, false)
+            return true
+        this._ShowProgress("QUEUE_FAILED")
+        return false
     }
 
     static _ShowProgress(messageKey) {

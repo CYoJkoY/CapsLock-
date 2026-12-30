@@ -126,22 +126,24 @@ class FileHelper {
         return false
     }
 
-    static ReadMultipleFilesAsText(filePaths) {
+    static MergeFilteredFiles(filePaths, &failed) {
+        failed := 0
         result := ""
         timestamp := FormatTime(, "yyyy-MM-dd HH:mm:ss")
         for filePath in filePaths {
-            filePath := Trim(filePath)
-            if filePath == "" || this.ShouldIgnore(filePath)
+            content := this.ReadFileContentSafe(filePath, &readFailed, &fileSize)
+            if readFailed
+                failed++
+            if content == ""
                 continue
-            result .= this.BuildFileHeader(filePath, timestamp)
-            result .= this.ReadFileContentSafe(filePath)
+            result .= this.BuildFileHeader(filePath, timestamp, fileSize)
+            result .= content "`n`n"
         }
         return RTrim(result, "`n")
     }
 
-    static BuildFileHeader(filePath, timestamp) {
+    static BuildFileHeader(filePath, timestamp, fileSize) {
         SplitPath(filePath, &fileName)
-        fileSize := FileGetSize(filePath)
         sizeStr := this.FormatBytes(fileSize)
         header := "; =========================================================================`n"
         header .= "; FILE: " filePath "`n"
@@ -150,12 +152,19 @@ class FileHelper {
         return header
     }
 
-    static ReadFileContentSafe(filePath) {
+    static ReadFileContentSafe(filePath, &failed, &fileSize := 0) {
+        failed := false
         try {
-            content := FileRead(filePath, "UTF-8")
-            return content "`n`n"
-        } catch as err {
-            return "[ERROR: Failed to read file - " err.Message "]`n`n"
+            file := FileOpen(filePath, "r", "UTF-8")
+            try {
+                fileSize := file.Length
+                return file.Read()
+            } finally {
+                file.Close()
+            }
+        } catch {
+            failed := true
+            return ""
         }
     }
 
@@ -175,21 +184,6 @@ class FileHelper {
             }
         }
         return fileList
-    }
-
-    static ReadMultipleFoldersAsText(folderPaths) {
-        allFiles := []
-        for folder in folderPaths {
-            folder := Trim(folder)
-            if PathDetector.IsFolderPath(folder) {
-                files := this.CollectFilesFromFolder(folder, true)
-                for f in files
-                    allFiles.Push(f)
-            }
-        }
-        if allFiles.Length == 0
-            return ""
-        return this.ReadMultipleFilesAsText(allFiles)
     }
 
     static FormatBytes(bytes) {

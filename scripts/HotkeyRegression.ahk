@@ -186,7 +186,11 @@ global gCloudSyncTestBodies := []
 class GoogleOAuth {
 }
 
-ActivateAndPaste(*) {
+PasteClipboardPayload(*) {
+}
+
+Lang(key, default := "", params*) {
+    return default != "" ? default : key
 }
 
 UriEncode(text) {
@@ -1111,6 +1115,23 @@ CheckConfigCloudSyncRoundTrip() {
         AppState.MouseControlSpeedPercent := 20
         ConfigManager.Load()
 
+        IniWrite("broken", tempPath, "General", "maxHistoryItems")
+        IniWrite("-1", tempPath, "History", "maxHistory")
+        IniWrite("0", tempPath, "Cleanup", "cleanupInterval")
+        IniWrite("bad", tempPath, "Cleanup", "deleteDelay")
+        IniWrite("9", tempPath, "Cleanup", "deleteMode")
+        IniWrite("3", tempPath, "General", "pasteMode")
+        ConfigManager.Load()
+        Check(AppState.MaxHistoryItems == 500 && AppState.MaxHistory == 10000,
+            "invalid history limits fall back without disabling history")
+        Check(AppState.CleanupInterval == 30 && AppState.DeleteDelay == 10 && AppState.DeleteMode == 1,
+            "invalid cleanup settings use safe defaults")
+        Check(AppState.PasteMode == 1, "invalid paste mode uses default")
+        IniWrite("0", tempPath, "History", "maxHistory")
+        ConfigManager.Load()
+        Check(AppState.MaxHistory == 0, "explicitly disabled history remains disabled")
+        AppState.MaxHistory := 10000
+
         Check(
             AppState.CloudSyncTarget == "gist-round-trip-196",
             "cloud sync target survives a save and load round trip",
@@ -1679,7 +1700,7 @@ CheckQuickPhraseRegressions(root) {
         "ordinary management windows are not topmost while intentional overlays remain so"
     )
     Check(
-        InStr(appVersionText, "static Current := " . Chr(34) . "1.17.9") > 0
+        InStr(appVersionText, "static Current := " . Chr(34) . "1.17.10") > 0
             && InStr(cloudModelText, "return AppVersion.Current") > 0,
         "source application version is explicit for Cloud Sync packages"
     )

@@ -8,7 +8,7 @@ SetPasteMode(mode) {
 }
 
 SetDeleteMode(mode) {
-    AppState.DeleteMode := mode
+    CleanupManager.SetMode(mode)
     ConfigManager.Save()
     msgs := [Lang("MSG_DELETE_MODE_DELAY"), Lang("MSG_DELETE_MODE_BATCH"), Lang("MSG_DELETE_MODE_NEVER")]
     ToolTip(msgs[mode])
@@ -67,9 +67,10 @@ SetDeleteDelay(*) {
         Lang("INPUT_DELAY_TITLE"),
         AppState.DeleteDelay
     )
-    if input.Result == "OK" && IsNumber(input.Value) && input.Value > 0 {
-        AppState.DeleteDelay := Integer(input.Value)
+    if input.Result == "OK" {
+        AppState.DeleteDelay := ConfigManager._Integer(input.Value, AppState.DeleteDelay, 1, 4294967)
         ConfigManager.Save()
+        CleanupManager.SetMode(AppState.DeleteMode)
         ToolTip(Lang("MSG_DELAY_SET", , AppState.DeleteDelay))
         SetTimer(() => ToolTip(), -2000)
     }
@@ -81,9 +82,10 @@ SetCleanupInterval(*) {
         Lang("INPUT_INTERVAL_TITLE"),
         AppState.CleanupInterval
     )
-    if input.Result == "OK" && IsNumber(input.Value) && input.Value > 0 {
-        AppState.CleanupInterval := Integer(input.Value)
+    if input.Result == "OK" {
+        AppState.CleanupInterval := ConfigManager._Integer(input.Value, AppState.CleanupInterval, 1, 4294967)
         ConfigManager.Save()
+        CleanupManager.SetMode(AppState.DeleteMode)
         ToolTip(Lang("MSG_INTERVAL_SET", , AppState.CleanupInterval))
         SetTimer(() => ToolTip(), -2000)
     }

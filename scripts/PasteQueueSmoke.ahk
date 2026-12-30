@@ -2,6 +2,8 @@
 #SingleInstance Off
 
 #Include "..\Config\Globals.ahk"
+#Include "..\Core\Clipboard.ahk"
+#Include "..\Core\ClipboardPaste.ahk"
 #Include "..\History\PasteQueue.ahk"
 #Include "..\History\FullHistoryHandlers.ahk"
 
@@ -31,6 +33,7 @@ ShowToolTip(message, duration := 0) {
 }
 
 WindowIsOwnProcess(*) => true
+PasteTempText(*) => false
 PasteAsMultipleFiles(*) {
 }
 ShowPreviewGui(*) {
@@ -162,21 +165,31 @@ Check(InStr(notifications[-1], "QUEUE_TARGET_REQUIRED"), "own application reject
 PasteQueue.Stop()
 
 clipboardBackup := ClipboardAll()
-ignoreBackup := AppState.IgnoreNextClipChange
+clipboardError := ""
 try {
-    AppState.IgnoreNextClipChange := true
-    A_Clipboard := "queue clipboard restoration probe"
+    loop 70
+        AppState.WriteClipboard("queue clipboard restoration probe " A_Index)
+    sequence := AppState.ClipboardSequence()
+    if !AppState.IsInternalClipboardChange(sequence) || !AppState.IsInternalClipboardChange(sequence)
+        throw Error("duplicate internal notification was not suppressed")
+    if AppState.IsInternalClipboardChange(sequence - 1)
+        throw Error("stale sequence still marked internal")
+    AppState.WriteClipboard("queue clipboard restoration probe")
     savedClipboard := ClipboardAll()
-    A_Clipboard := "temporary queue content"
-    PasteQueue._RestoreClipboard(savedClipboard, false)
-    Check(A_Clipboard == "queue clipboard restoration probe", "clipboard contents were not restored")
-    Check(!AppState.IgnoreNextClipChange, "clipboard ignore flag leaked after restore")
-    PasteQueue._RestoreClipboard(savedClipboard, true)
-    Check(AppState.IgnoreNextClipChange, "previous clipboard ignore flag was not preserved")
+    if !ClipboardHelper.SetClipboardFile(A_ScriptFullPath) || A_Clipboard != A_ScriptFullPath
+        throw Error("file clipboard payload was not readable")
+    if !AppState.IsInternalClipboardChange(AppState.ClipboardSequence())
+        throw Error("file clipboard sequence changed on close")
+    AppState.WriteClipboard(savedClipboard)
+    if A_Clipboard != "queue clipboard restoration probe"
+        throw Error("clipboard contents were not restored")
+} catch as err {
+    clipboardError := err.Message
 } finally {
-    A_Clipboard := clipboardBackup
-    AppState.IgnoreNextClipChange := ignoreBackup
+    if AppState.IsInternalClipboardChange(AppState.ClipboardSequence())
+        A_Clipboard := clipboardBackup
 }
+Check(clipboardError == "", clipboardError)
 
 FileAppend("PASS: paste queue snapshot, order, progress, skip, exit, failures, selection, and clipboard checks succeeded`n", "*")
 ExitApp(0)

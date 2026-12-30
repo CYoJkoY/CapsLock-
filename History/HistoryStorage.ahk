@@ -293,11 +293,6 @@ class HistoryManager {
     }
 
     static Add(text, source := "Manual Copy") {
-        if AppState.IgnoreNextClipChange {
-            AppState.IgnoreNextClipChange := false
-            return
-        }
-
         if text == ""
             return
 
@@ -364,15 +359,17 @@ class HistoryManager {
 }
 
 ClipboardChanged(DataType) {
-    if AppState.IgnoreNextClipChange {
-        AppState.IgnoreNextClipChange := false
+    if DataType != 1 || AppState.CopyingPlainText
         return
-    }
-
-    if DataType != 1
+    sequence := AppState.ClipboardSequence()
+    if AppState.IsInternalClipboardChange(sequence)
         return
 
-    text := A_Clipboard
+    try text := A_Clipboard
+    catch
+        return
+    if sequence != AppState.ClipboardSequence() || text == ""
+        return
 
     if InStr(text, A_Temp "\ClipTemp_")
         return

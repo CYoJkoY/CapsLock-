@@ -1,7 +1,17 @@
 ﻿#Requires AutoHotkey v2.0
 
+FullHistoryRowsCurrent(myGui) {
+    if !IsObject(myGui) || !myGui.HasProp("ListView")
+        return false
+    if myGui.HasProp("lastHistoryRevision") && myGui.lastHistoryRevision != HistoryManager.revision {
+        RefreshFullHistoryList()
+        return false
+    }
+    return true
+}
+
 OnFullHistoryDoubleClick(lv, row) {
-    if row == 0
+    if row == 0 || !FullHistoryRowsCurrent(lv.Gui)
         return
 
     realIndex := lv.GetText(row, 1)
@@ -12,7 +22,7 @@ OnFullHistoryDoubleClick(lv, row) {
 }
 
 OnFullHistoryContextMenu(lv, row, isRightClick, x, y) {
-    if row == 0
+    if row == 0 || !FullHistoryRowsCurrent(lv.Gui)
         return
 
     realIdx := lv.GetText(row, 1)
@@ -26,7 +36,9 @@ OnFullHistoryContextMenu(lv, row, isRightClick, x, y) {
     myMenu.Add(Lang("CONTEXT_COPY"), (*) => CopyHistoryEntryToClipboard(item))
     myMenu.Add(Lang("GUI_FULL_QUEUE"), (*) => QueueSelectedFromFullHistory())
     myMenu.Add(Lang("CONTEXT_PREVIEW"), (*) => ShowPreviewGui(item["text"]))
-    myMenu.Add(Lang("CONTEXT_DELETE"), (*) => DeleteFromFullHistory(Integer(realIdx)))
+    myMenu.Add(Lang("CONTEXT_DELETE"), (*) => FullHistoryRowsCurrent(lv.Gui)
+        && AppState.History.Has(Integer(realIdx)) && AppState.History[Integer(realIdx)] == item
+        && DeleteFromFullHistory(Integer(realIdx)))
     myMenu.Show(x, y)
 }
 
@@ -38,15 +50,14 @@ CopyHistoryEntryToClipboard(historyItem) {
         return
     }
 
-    AppState.IgnoreNextClipChange := true
-    A_Clipboard := historyItem["text"]
+    AppState.WriteClipboard(historyItem["text"])
     ShowToolTip(Lang("MSG_COPIED", , "Copied!"), 1200)
 }
 
 ; Copy the focused result row without invoking paste or batch-selection behavior.
 CopyFocusedFullHistoryEntry() {
     myGui := AppState.FullHistoryGui
-    if !IsObject(myGui) || !myGui.HasProp("ListView")
+    if !FullHistoryRowsCurrent(myGui)
         return
 
     lv := myGui.ListView
@@ -76,7 +87,7 @@ CopyFocusedFullHistoryEntry() {
 ; Preview the focused full-history row without invoking paste or batch-selection behavior.
 PreviewFocusedFullHistoryEntry() {
     myGui := AppState.FullHistoryGui
-    if !IsObject(myGui) || !myGui.HasProp("ListView")
+    if !FullHistoryRowsCurrent(myGui)
         return
 
     lv := myGui.ListView
@@ -112,7 +123,7 @@ PreviewFocusedFullHistoryEntry() {
 ; Copy checked history rows as one plain-text block without adding the result to history.
 CopySelectedFullHistoryEntriesAsText() {
     myGui := AppState.FullHistoryGui
-    if !IsObject(myGui) || !myGui.HasProp("ListView")
+    if !FullHistoryRowsCurrent(myGui)
         return
 
     lv := myGui.ListView
@@ -139,15 +150,14 @@ CopySelectedFullHistoryEntriesAsText() {
         return
     }
 
-    AppState.IgnoreNextClipChange := true
-    A_Clipboard := Join(textList, "`n")
+    AppState.WriteClipboard(Join(textList, "`n"))
     ShowToolTip(Lang("MSG_COPIED", , "Copied!"), 1200)
 }
 
 ; Delete only the focused result row, without applying checked-row batch behavior.
 DeleteFocusedFullHistoryEntry() {
     myGui := AppState.FullHistoryGui
-    if !IsObject(myGui) || !myGui.HasProp("ListView")
+    if !FullHistoryRowsCurrent(myGui)
         return
 
     lv := myGui.ListView
@@ -176,12 +186,8 @@ DeleteFocusedFullHistoryEntry() {
 
 GetFullHistoryQueueItems() {
     myGui := AppState.FullHistoryGui
-    if !IsObject(myGui) || !myGui.HasProp("ListView")
+    if !FullHistoryRowsCurrent(myGui)
         return []
-    if myGui.HasProp("lastHistoryRevision") && myGui.lastHistoryRevision != HistoryManager.revision {
-        RefreshFullHistoryList()
-        return []
-    }
     lv := myGui.ListView
     items := []
     row := 0
@@ -217,6 +223,8 @@ QueueSelectedFromFullHistory() {
 
 PasteSelectedFromFullHistory() {
     myGui := AppState.FullHistoryGui
+    if !FullHistoryRowsCurrent(myGui)
+        return
     lv := myGui.ListView
     fileList := []
 
@@ -264,6 +272,8 @@ PasteSelectedFromFullHistory() {
 
 PasteSelectedFromFullHistoryText() {
     myGui := AppState.FullHistoryGui
+    if !FullHistoryRowsCurrent(myGui)
+        return
     lv := myGui.ListView
     textList := []
 
@@ -290,7 +300,7 @@ PasteSelectedFromFullHistoryText() {
 ; Paste the focused history entry as literal text instead of smart-paste routing.
 PasteFocusedFullHistoryEntryAsText() {
     myGui := AppState.FullHistoryGui
-    if !IsObject(myGui) || !myGui.HasProp("ListView")
+    if !FullHistoryRowsCurrent(myGui)
         return
 
     lv := myGui.ListView
@@ -481,14 +491,8 @@ MoveFullHistorySelectionToBoundary(toLast := false) {
 
 EnsureFullHistoryTargetWindow() {
     targetHwnd := AppState.TargetWindow
-    if targetHwnd && WinExist("ahk_id " targetHwnd)
+    if targetHwnd && WinExist("ahk_id " targetHwnd) && !WindowIsOwnProcess(targetHwnd)
         return true
-
-    activeHwnd := WinExist("A")
-    if activeHwnd && !WindowIsOwnProcess(activeHwnd) {
-        AppState.TargetWindow := activeHwnd
-        return true
-    }
 
     ShowToolTip(Lang("MSG_TARGET_WINDOW_GONE", "", "Target window is no longer available."), 1800)
     return false
@@ -503,7 +507,7 @@ OnDeleteSelected(btn, info) {
 DeleteSelectedFullHistoryEntries(guiObj := "") {
     if !IsObject(guiObj)
         guiObj := AppState.FullHistoryGui
-    if !IsObject(guiObj) || !guiObj.HasProp("ListView")
+    if !FullHistoryRowsCurrent(guiObj)
         return
 
     lv := guiObj.ListView
@@ -526,6 +530,8 @@ DeleteSelectedFullHistoryEntries(guiObj := "") {
     }
 
     indices := StrSplit(Sort(Join(indices, "`n"), "N R"), "`n")
+    if !FullHistoryRowsCurrent(guiObj)
+        return
     for idx in indices {
         idx := Integer(idx)
         if idx >= 1 && idx <= AppState.History.Length
@@ -533,6 +539,7 @@ DeleteSelectedFullHistoryEntries(guiObj := "") {
     }
 
     HistoryManager.revision++
+    HistoryManager.ScheduleSave()
 
     RefreshFullHistoryList()
     ShowToolTip(Lang("MSG_DELETED", "", "Deleted!"), 1200)

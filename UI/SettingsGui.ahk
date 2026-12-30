@@ -1003,17 +1003,16 @@ class SettingsGui {
             AppState.MaxHistoryItems := Max(10, Integer(c["maxHistoryItems"].Value))
         }
 
-        if c.Has("deleteMode") {
-            AppState.DeleteMode := Clamp(c["deleteMode"].Value, 1, 3)
-        }
-
         if c.Has("deleteDelay") && IsNumber(c["deleteDelay"].Value) {
-            AppState.DeleteDelay := Max(1, Integer(c["deleteDelay"].Value))
+            AppState.DeleteDelay := ConfigManager._Integer(c["deleteDelay"].Value, AppState.DeleteDelay, 1, 4294967)
         }
 
         if c.Has("cleanupInterval") && IsNumber(c["cleanupInterval"].Value) {
-            AppState.CleanupInterval := Max(1, Integer(c["cleanupInterval"].Value))
+            AppState.CleanupInterval := ConfigManager._Integer(c["cleanupInterval"].Value, AppState.CleanupInterval, 1, 4294967)
         }
+
+        if c.Has("deleteMode")
+            CleanupManager.SetMode(c["deleteMode"].Value)
 
         ; --- 3. Window & Switcher ---
         if c.Has("topmostIndicator") {

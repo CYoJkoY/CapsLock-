@@ -2,12 +2,12 @@
 
 class ClipboardHelper {
     static SetClipboardFile(filePath) {
-        this.SetClipboardFiles([filePath])
+        return this.SetClipboardFiles([filePath])
     }
 
     static SetClipboardFiles(fileArray) {
         if fileArray.Length == 0
-            return
+            return false
 
         static DROPFILES_SIZE := 20
 
@@ -28,65 +28,85 @@ class ClipboardHelper {
             offset += (StrLen(path) + 1) * 2
         }
 
-        if !this.OpenClipboard()
-            return
-
-        DllCall("EmptyClipboard")
-
         hMem := DllCall("GlobalAlloc", "UInt", 0x42, "Ptr", buf.Size, "Ptr")
-
-        if !hMem {
-            this.CloseClipboard()
-            return
+        if !hMem
+            return false
+        try {
+            pMem := DllCall("GlobalLock", "Ptr", hMem, "Ptr")
+            if !pMem
+                return false
+            try
+                DllCall("RtlMoveMemory", "Ptr", pMem, "Ptr", buf.Ptr, "Ptr", buf.Size)
+            finally
+                DllCall("GlobalUnlock", "Ptr", hMem)
+            if !this.OpenClipboard()
+                return false
+            try {
+                if !DllCall("EmptyClipboard")
+                    return false
+                try {
+                    if !DllCall("SetClipboardData", "UInt", 0xF, "Ptr", hMem, "Ptr")
+                        return false
+                    hMem := 0
+                    return true
+                } finally {
+                    AppState.MarkInternalClipboardChange()
+                }
+            } finally {
+                this.CloseClipboard()
+            }
+        } finally {
+            if hMem
+                DllCall("GlobalFree", "Ptr", hMem)
         }
-
-        pMem := DllCall("GlobalLock", "Ptr", hMem, "Ptr")
-        DllCall("RtlMoveMemory", "Ptr", pMem, "Ptr", buf.Ptr, "Ptr", buf.Size)
-        DllCall("GlobalUnlock", "Ptr", hMem)
-
-        if !DllCall("SetClipboardData", "UInt", 0xF, "Ptr", hMem)
-            DllCall("GlobalFree", "Ptr", hMem)
-
-        this.CloseClipboard()
     }
 
     static ClearClipboard() {
         if this.OpenClipboard() {
-            DllCall("EmptyClipboard")
-            this.CloseClipboard()
+            try {
+                if DllCall("EmptyClipboard")
+                    AppState.MarkInternalClipboardChange()
+            } finally {
+                this.CloseClipboard()
+            }
         }
     }
 
     ; Copy selected text as plain text.
-    ; Uses A_Clipboard (text-only) backup instead of ClipboardAll() for performance.
-    ; ClipboardAll() saves ALL clipboard formats (images, rich text, etc.) which can
-    ; take hundreds of milliseconds. Since this function converts to plain text anyway,
-    ; backing up only the text portion is sufficient.
     static CopyAsPlainText() {
-        bak := A_Clipboard
-        A_Clipboard := ""
-
-        Send("^c")
-
-        if !ClipWait(1) {
-            A_Clipboard := bak
+        if AppState.CopyingPlainText || AppState.Pasting
             return ""
-        }
+        AppState.CopyingPlainText := true
+        restoreSequence := 0
+        try {
+            before := AppState.ClipboardSequence()
+            bak := ClipboardAll()
+            if before != AppState.ClipboardSequence()
+                return ""
+            AppState.WriteClipboard("")
+            restoreSequence := AppState.InternalClipboardSequence
+            Send("^c")
 
-        text := A_Clipboard
+            if !ClipWait(1)
+                return ""
+            readSequence := AppState.ClipboardSequence()
+            if DllCall("IsClipboardFormatAvailable", "UInt", 15) || (text := A_Clipboard) == ""
+                return ""
+            if readSequence != AppState.ClipboardSequence()
+                return ""
 
-        if text == "" {
-            A_Clipboard := bak
+            AppState.WriteClipboard(text)
+            restoreSequence := 0
+            return text
+        } catch {
             return ""
+        } finally {
+            try {
+                if restoreSequence && restoreSequence == AppState.ClipboardSequence()
+                    AppState.WriteClipboard(bak)
+            }
+            AppState.CopyingPlainText := false
         }
-
-        if InStr(text, "`n") && FileExist(StrSplit(text, "`n", "`r")[1]) {
-            A_Clipboard := bak
-            return ""
-        }
-
-        A_Clipboard := text
-        return text
     }
 
     static OpenClipboard() {

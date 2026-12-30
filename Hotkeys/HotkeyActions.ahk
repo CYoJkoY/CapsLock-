@@ -30,14 +30,11 @@ DeactivateShiftLayer(*) {
 CopyAsPlainTextAndAddToHistory() {
     static tipNumber := 8
     static hideTip := () => ToolTip(,,, tipNumber)
-    AppState.IgnoreNextClipChange := true
-    try
-        text := ClipboardHelper.CopyAsPlainText()
-    finally
-        AppState.IgnoreNextClipChange := false
+    text := ClipboardHelper.CopyAsPlainText()
     if text == ""
         return
 
+    AppState.LastManualClipboard := text
     ToolTip(Lang("MSG_COPIED"),,, tipNumber)
     SetTimer(hideTip, -600)
     HistoryManager.Add(text, "Plain Text Copy")
@@ -60,14 +57,13 @@ ChangeCaseOfLastCopy() {
     prevCaps := GetKeyState("CapsLock", "T")
     if prevCaps
         SetCapsLockState("AlwaysOff")
-    AppState.IgnoreNextClipChange := true
-    A_Clipboard := newText
-    Send("^v")
-    Sleep(200)
-    AppState.IgnoreNextClipChange := true
-    A_Clipboard := source
-    if prevCaps
-        SetCapsLockState("AlwaysOn")
+    try {
+        if !PasteClipboardPayload((*) => WritePasteText(newText), WinExist("A"), false)
+            ShowToolTip(Lang("MSG_TARGET_WINDOW_GONE"), 1800)
+    } finally {
+        if prevCaps
+            SetCapsLockState("AlwaysOn")
+    }
 }
 
 ; --- CapsLock + W and CapsLock + S ----------------------------------------
