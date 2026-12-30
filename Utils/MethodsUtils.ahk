@@ -31,15 +31,22 @@ Join(arr, sep := " ") {
 }
 
 PasteTempText(content, tooltipMsg := "") {
-    tempFile := A_Temp "\ClipTemp_" A_TickCount "_" A_MSec ".txt"
-    FileAppend(content, tempFile, "UTF-8")
+    tempFile := AppState.NextTempFile("ClipTemp", "txt")
+    try FileAppend(content, tempFile, "UTF-8")
+    catch {
+        try FileDelete(tempFile)
+        ShowToolTip(Lang("MSG_TEMP_WRITE_FAILED"), 2000)
+        return false
+    }
 
-    ClipboardHelper.SetClipboardFile(tempFile)
-    ActivateAndPaste()
-    CleanupManager.ScheduleDeletion(tempFile)
+    try
+        pasted := PasteClipboardPayload((*) => ClipboardHelper.SetClipboardFile(tempFile))
+    finally
+        CleanupManager.ScheduleDeletion(tempFile)
 
-    if tooltipMsg
+    if pasted && tooltipMsg
         ShowToolTip(tooltipMsg, 2000)
+    return pasted
 }
 
 CapturePasteTarget() {

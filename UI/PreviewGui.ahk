@@ -23,8 +23,7 @@ ShowPreviewGui(text) {
 
     btnCopy := ThemeHelper.AddButton(myGui, "Default w100", Lang("GUI_PREVIEW_COPY"), "primary")
     btnCopy.OnEvent("Click", (*) => (
-        AppState.IgnoreNextClipChange := true,
-        A_Clipboard := text,
+        AppState.WriteClipboard(text),
         ShowToolTip(Lang("MSG_COPIED", , "Copied!"), 1200)
     ))
 

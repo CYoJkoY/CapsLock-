@@ -1,6 +1,6 @@
 #Requires AutoHotkey v2.0
 
-ProcessImagePathsToPDF() {
+ProcessImagePathsToPDF(paths) {
     exe := Trim(AppState.ImageMagickExe)
     if (exe == "" || !FileExist(exe)) {
         WabiMessageBox(Lang("MSG_IMAGEMAGICK_ERROR", "", "ImageMagick executable is not configured or no longer exists."), Lang(
@@ -8,25 +8,13 @@ ProcessImagePathsToPDF() {
         return ""
     }
 
-    paths := []
-    lines := StrSplit(A_Clipboard, "`n", "`r")
-    for line in lines {
-        line := Trim(line)
-        if (line == "")
-            continue
-        exists := FileExist(line)
-        if (exists && !InStr(exists, "D")) {
-            if FileHelper.ShouldIgnore(line)
-                continue
-            paths.Push(line)
-        }
-    }
-
     if (paths.Length == 0) {
         ShowToolTip(Lang("MSG_NO_IMAGE_FILES", "No image files were found in the clipboard."), 2000)
         return ""
     }
 
+    outputPdf := AppState.NextTempFile("ClipTemp", "pdf")
+    logFile := AppState.NextTempFile("CapsLock_ImageMagick", "log")
     progressGui := Gui("+AlwaysOnTop -Caption +ToolWindow +Border")
     ThemeHelper.StyleGui(progressGui)
     ThemeHelper.AddTitle(progressGui, Lang("MSG_PROCESSING_TITLE", "Creating PDF"), 360)
@@ -36,30 +24,28 @@ ProcessImagePathsToPDF() {
     ThemeHelper.ApplyWindowTheme(progressGui.Hwnd)
     progressGui.Show("AutoSize Center")
 
-    outputPdf := A_Temp "\ClipTemp_" A_TickCount ".pdf"
-    logFile := A_Temp "\CapsLock_ImageMagick_" A_TickCount ".log"
     errorText := ""
-
-    success := _RunImageMagickPdf(exe, paths, outputPdf, logFile)
-
-    ; ImageMagick Windows builds may deny PDF writes through policy.xml.
-    ; Detect that specific failure and add a user-level write-only PDF rule.
-    if !success {
-        try if FileExist(logFile)
-            errorText := FileRead(logFile, "UTF-8")
-
-        if _IsImageMagickPdfPolicyError(errorText) {
-            if _EnableUserPdfWritePolicy() {
-                success := _RunImageMagickPdf(exe, paths, outputPdf, logFile)
-                try if FileExist(logFile)
-                    errorText := FileRead(logFile, "UTF-8")
+    success := false
+    try {
+        success := _RunImageMagickPdf(exe, paths, outputPdf, logFile)
+        if !success {
+            try if FileExist(logFile)
+                errorText := FileRead(logFile, "UTF-8")
+            if _IsImageMagickPdfPolicyError(errorText) {
+                if _EnableUserPdfWritePolicy() {
+                    success := _RunImageMagickPdf(exe, paths, outputPdf, logFile)
+                    try if FileExist(logFile)
+                        errorText := FileRead(logFile, "UTF-8")
+                }
             }
         }
+    } catch as err {
+        success := false
+        errorText := err.Message
+    } finally {
+        try progressGui.Destroy()
+        try FileDelete(logFile)
     }
-
-    try progressGui.Destroy()
-    try if FileExist(logFile)
-        FileDelete(logFile)
 
     if !success {
         if FileExist(outputPdf)
@@ -122,15 +108,17 @@ _RunImageMagickPdf(exe, paths, outputPdf, logFile) {
     ; -auto-orient", so the sources come first and the settings follow.
     commandLine := '"' exe '" ' . pathArgs . '-auto-orient -density 150 -quality 95 "' outputPdf '"'
 
-    batchPath := A_Temp "\CapsLock_ImageMagick_" A_TickCount "_" A_MSec ".cmd"
-    batch := "@echo off`r`n"
-    batch .= commandLine ' > "' logFile '" 2>&1`r`n'
+    batchPath := AppState.NextTempFile("CapsLock_ImageMagick", "cmd")
+    batch := "@echo off`r`n@chcp 65001 >nul`r`n"
+    batch .= StrReplace(commandLine ' > "' logFile '" 2>&1', "%", "%%") "`r`n"
     batch .= "exit /b %errorlevel%`r`n"
 
-    FileAppend(batch, batchPath, "UTF-8")
-    exitCode := RunWait('"' A_ComSpec '" /d /c call "' batchPath '"', , "Hide")
-
-    try FileDelete(batchPath)
+    try {
+        FileAppend(batch, batchPath, "UTF-8-RAW")
+        exitCode := RunWait('"' A_ComSpec '" /d /v:off /c ""' batchPath '""', , "Hide")
+    } finally {
+        try FileDelete(batchPath)
+    }
 
     return exitCode == 0 && FileExist(outputPdf) && FileGetSize(outputPdf) > 0
 }

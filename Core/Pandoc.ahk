@@ -128,6 +128,7 @@ ConvertWithPandoc() {
                     FileDelete(outFile)
             }
         } catch as err {
+            try FileDelete(outFile)
             failedFiles.Push(inFile " [" err.Message "]")
         }
     }
@@ -165,13 +166,16 @@ ConvertWithPandoc() {
         return
     }
 
-    ClipboardHelper.SetClipboardFiles(outputFiles)
-    ActivateAndPaste()
-
-    for f in outputFiles
-        CleanupManager.ScheduleDeletion(f)
-
-    ShowToolTip(Lang("MSG_PANDOC_SUCCESS", "Converted {1} file(s)", outputFiles.Length), 2000)
+    try
+        pasted := PasteClipboardPayload((*) => ClipboardHelper.SetClipboardFiles(outputFiles))
+    finally {
+        for filePath in outputFiles
+            CleanupManager.ScheduleDeletion(filePath)
+    }
+    if pasted
+        ShowToolTip(Lang("MSG_PANDOC_SUCCESS", "Converted {1} file(s)", outputFiles.Length), 2000)
+    else
+        ShowToolTip(Lang("MSG_TARGET_WINDOW_GONE"), 1800)
 }
 
 ; ---------------------------------------------------------------------------
@@ -310,7 +314,9 @@ _BuildOutputPath(inFile, outFormat, index := 1) {
         return ""
     }
 
-    return A_Temp "\Pandoc_" A_TickCount "_" index "_" nameNoExt "." outExt
+    try return AppState.NextTempFile("Pandoc", outExt, "_" index "_" nameNoExt)
+    catch
+        return ""
 }
 
 _IsOutputFormatSupported(format) {
