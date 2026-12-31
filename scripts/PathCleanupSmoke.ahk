@@ -9,6 +9,12 @@
 #Include "..\History\HistoryPaste.ahk"
 
 Clamp(val, min, max) => val < min ? min : (val > max ? max : val)
+Join(parts, separator := " ") {
+    result := ""
+    for index, part in parts
+        result .= (index == 1 ? "" : separator) part
+    return result
+}
 Lang(key, default := "", params*) => key (params.Length ? ":" params[1] : "")
 ShowToolTip(message, *) {
     global globalMessage
@@ -123,6 +129,14 @@ try {
     nested := MakeFile("文件夹\nested.txt", "nested content")
     PasteAsFile(item, mixed)
     Check(InStr(globalContent, "nested content") && InStr(globalContent, fileA), "folder merge lost a file")
+    batchFiles := []
+    Loop 32 {
+        batchPath := MakeFile("batch_" A_Index ".txt", "batch content " A_Index)
+        batchFiles.Push(batchPath)
+    }
+    mergedBatch := FileHelper.MergeFilteredFiles(batchFiles, &batchFailures)
+    Check(batchFailures == 0 && InStr(mergedBatch, "batch content 1")
+        && InStr(mergedBatch, "batch content 32"), "batch merge lost file contents")
 
     clipImage := AppState.NextTempFile("ClipTemp", "png")
     FileAppend("image", clipImage)
