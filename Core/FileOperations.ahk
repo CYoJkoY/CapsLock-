@@ -128,7 +128,7 @@ class FileHelper {
 
     static MergeFilteredFiles(filePaths, &failed) {
         failed := 0
-        result := ""
+        parts := []
         timestamp := FormatTime(, "yyyy-MM-dd HH:mm:ss")
         for filePath in filePaths {
             content := this.ReadFileContentSafe(filePath, &readFailed, &fileSize)
@@ -136,10 +136,10 @@ class FileHelper {
                 failed++
             if content == ""
                 continue
-            result .= this.BuildFileHeader(filePath, timestamp, fileSize)
-            result .= content "`n`n"
+            parts.Push(this.BuildFileHeader(filePath, timestamp, fileSize))
+            parts.Push(content "`n`n")
         }
-        return RTrim(result, "`n")
+        return RTrim(Join(parts, ""), "`n")
     }
 
     static BuildFileHeader(filePath, timestamp, fileSize) {
